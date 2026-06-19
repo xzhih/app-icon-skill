@@ -1,0 +1,103 @@
+---
+name: app-icon-skill
+description: Use when creating, repairing, packaging, or verifying app icons from briefs, reference images, brand marks, SVG/logo/text assets, generated concepts, existing app icons, or Icon Composer `.icon` bundles.
+---
+
+# App Icon Skill
+
+Create local review assets and reusable app icon packages from a JSON spec. The normal route is semantic layered authoring: a small set of meaningful SVG/base-shape layers or deliberately clean PNG fallback layers, rounded preview assets, unrounded app/source assets, separated `.icon` assets when needed, and verification evidence.
+
+This skill does not automate Icon Composer and does not prove final platform rendering. Claim that only when the user imports the package and provides evidence.
+
+## Hard Contract
+
+For every new or repaired icon, use one generation root: the user-facing delivery directory.
+
+- Write the current spec at `<delivery>/tmp/work/spec.json` before generation.
+- Put every intermediate artifact under `<delivery>/tmp/work/` as it is created: masks, threshold tests, extracted foregrounds, traced candidates, comparison images, notes, and repair scratch.
+- Generate with `author-icon --spec <delivery>/tmp/work/spec.json --out <delivery>`.
+- Reruns may overwrite generated root files, `layers/`, `.icon/`, and `tmp/reports/`; they must preserve existing `tmp/work/` except for replacing `tmp/work/spec.json` with the current spec.
+- Do not generate a full package in another directory and reorganize or copy it into the delivery directory.
+- Do not patch generated `layers/`, `.icon/Assets`, or `icon.json`; update the spec and regenerate.
+
+Normal delivery layout:
+
+```text
+<delivery>/
+  <delivery-name>.preview.svg
+  <delivery-name>.preview.png
+  <delivery-name>.svg
+  <delivery-name>.png
+  <Name>.icon/
+  layers/
+  tmp/
+    reports/
+    work/
+      spec.json
+```
+
+The visible delivery root must stay limited to `.svg`, `.png`, `.preview.svg`, `.preview.png`, `.icon`, `layers/`, and `tmp/`.
+
+## Workflow
+
+1. Inspect supplied sources before asking questions: attachments, paths, app metadata, existing assets, screenshots, SVG/logo files, `.icon` bundles, and project-local source vectors.
+2. Choose one route: source conversion, generated concept to package, direct semantic authoring, or existing `.icon` refinement.
+3. Read only the route-specific references below.
+4. Write or update `<delivery>/tmp/work/spec.json`; keep layers in bottom-to-top visual order.
+5. Generate directly into the delivery directory.
+6. Run `verify`; add `--reference` when a reference image exists. Normalize the reference first only when its canvas/size/mask differs from the preview canvas.
+7. Inspect generated preview/app assets, `.icon/Assets`, `icon.json`, reports, and any reference side-by-side/overlay/diff before completing.
+8. If verification or inspection fails, repair the spec, regenerate, and verify again.
+
+Run commands from the skill directory, or use an absolute `--prefix` to `scripts/`. Node package metadata lives in `scripts/package.json`; do not run `npm install` at the skill root.
+
+```bash
+npm --prefix scripts install
+
+delivery="/absolute/path/to/my-icon"
+mkdir -p "$delivery/tmp/work"
+
+npm --prefix scripts run author-icon -- \
+  --spec "$delivery/tmp/work/spec.json" \
+  --out "$delivery"
+
+npm --prefix scripts run verify -- --out "$delivery"
+```
+
+With a reference:
+
+```bash
+npm --prefix scripts run verify -- \
+  --out "$delivery" \
+  --reference "/absolute/path/to/reference.png"
+```
+
+Use absolute paths for script inputs and outputs.
+
+## Reference Routing
+
+- `references/source-requirements.md`: provenance, identity risk, source classification, background route, and PNG fallback risk.
+- `references/concept-prompts.md`: no source artwork exists and image generation or direct concept authoring is needed.
+- `references/semantic-authoring.md`: JSON spec structure, `semantic_review`, `source_analysis`, layer order, text, and PNG fallback decisions.
+- `references/cookbook.md`: route is ambiguous or the icon matches a known family such as geometric marks, letterforms, text, material references, or overlapping plates.
+- `references/icon-composer.md`: `.icon` structure, fill formats, Icon Composer material boundaries, asset formats, and `icon.json`.
+- `references/verification.md`: verifier behavior, reference comparison, visual-review sidecars, batch summaries, and completion status.
+- `references/optimization-methods.md`: geometry polish, bitmap extraction, shape diagnostics, localized repair, or foreground cleanup.
+- `references/failure-modes.md`: dirty PNGs, wrong semantics, preview/fill drift, source-vector needs, path repair, or misleading numeric passes.
+- `references/golden-examples.md`: small known-good specs and anti-patterns.
+
+## Completion Gate
+
+Complete only when all applicable checks are true:
+
+- Required root assets, `layers/`, `.icon/`, `tmp/reports/style-report.json`, and `tmp/work/spec.json` exist.
+- `tmp/reports/package-verification.json.outcome.completion_status` is `"complete_candidate"`.
+- Preview SVG/PNG are the rounded local visual contract; root SVG/PNG are the unrounded app/source canvas.
+- `.icon/Assets` contain clean source assets, not a single full rendered app icon unless the accepted route is a documented PNG fallback.
+- `svg_material_warnings` and `png_layer_hygiene` are empty or explicitly accepted with evidence.
+- For reference matching, side-by-side, overlay, and diff were generated and inspected; mean delta and `local_sample_gate` either pass the route target or the accepted semantic tradeoff is recorded.
+- No simple background is duplicated into `.icon/Assets`; no preview-only rim, glow, bevel, shadow, highlight, border, or mask artifact is imported as source material.
+
+Do not widen completion into Icon Composer import, app integration, publication, or platform-specific final rendering unless the user explicitly asks for that.
+
+Final response must include the delivery path, `.icon` asset formats, `completion_status`, reference mean delta when available, local sample gate when available, `svg_material_warnings`, `png_layer_hygiene`, and whether side-by-side/overlay/diff/assets were inspected.
