@@ -1,4 +1,4 @@
 interface:
-  display_name: "App Icon Skill"
+  display_name: "App Icon"
   short_description: "Build verified app icon packages"
   default_prompt: "Use $app-icon-skill to create and verify an app icon package from the available brief, reference, brand asset, generated concept, existing app icon, or .icon bundle."
