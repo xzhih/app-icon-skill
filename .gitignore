@@ -22,3 +22,6 @@ dist/
 tmp/
 coverage/
 .nyc_output/
+
+# Local test harness
+tests/

@@ -1,9 +1,9 @@
 ---
-name: app-icon-skill
+name: app-icon-gen
 description: Use when creating, repairing, packaging, or verifying app icons from briefs, reference images, brand marks, SVG/logo/text assets, generated concepts, existing app icons, or Icon Composer `.icon` bundles.
 ---
 
-# App Icon Skill
+# App Icon Gen
 
 Create local review assets and reusable app icon packages from a JSON spec. The normal route is semantic layered authoring: a small set of meaningful SVG/base-shape layers or deliberately clean PNG fallback layers, rounded preview assets, unrounded app/source assets, separated `.icon` assets when needed, and verification evidence.
 
@@ -52,7 +52,7 @@ The visible delivery root must stay limited to `.svg`, `.png`, `.preview.svg`, `
 Run commands from the skill directory, or use an absolute `--prefix` to `scripts/`. Node package metadata lives in `scripts/package.json`; do not run `npm install` at the skill root.
 
 ```bash
-npm --prefix scripts install
+npm --prefix scripts ci
 
 delivery="/absolute/path/to/my-icon"
 mkdir -p "$delivery/tmp/work"
@@ -78,6 +78,8 @@ Use absolute paths for script inputs and outputs.
 
 - `references/source-requirements.md`: provenance, identity risk, source classification, background route, and PNG fallback risk.
 - `references/concept-prompts.md`: no source artwork exists and image generation or direct concept authoring is needed.
+- `references/semantic-icon-design.md`: JSON design contract shared by no-reference image generation and direct semantic authoring.
+- `references/style-directions.md`: SVG-convertible style directions for `semantic_icon_design`.
 - `references/semantic-authoring.md`: JSON spec structure, `semantic_review`, `source_analysis`, layer order, text, and PNG fallback decisions.
 - `references/cookbook.md`: route is ambiguous or the icon matches a known family such as geometric marks, letterforms, text, material references, or overlapping plates.
 - `references/icon-composer.md`: `.icon` structure, fill formats, Icon Composer material boundaries, asset formats, and `icon.json`.
@@ -85,6 +87,7 @@ Use absolute paths for script inputs and outputs.
 - `references/optimization-methods.md`: geometry polish, bitmap extraction, shape diagnostics, localized repair, or foreground cleanup.
 - `references/failure-modes.md`: dirty PNGs, wrong semantics, preview/fill drift, source-vector needs, path repair, or misleading numeric passes.
 - `references/golden-examples.md`: small known-good specs and anti-patterns.
+- `examples/semantic-image-prompts/README.md`: index of no-reference image prompt examples; read only the matching example file after choosing a style direction.
 
 ## Completion Gate
 

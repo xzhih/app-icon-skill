@@ -1,0 +1,4 @@
+interface:
+  display_name: "App Icon Gen"
+  short_description: "Build verified app icon packages"
+  default_prompt: "Use $app-icon-gen to create and verify an app icon package from the available brief, reference, brand asset, generated concept, existing app icon, or .icon bundle."

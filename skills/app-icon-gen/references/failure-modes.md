@@ -379,7 +379,7 @@ Symptoms:
 - previous unrelated files disappear
 - generated files overwrite user-managed artifacts
 
-Action: stop and choose a dedicated generated output directory. The scripts only refresh directories that already contain `.app-icon-skill-output`; do not bypass this marker unless the user explicitly wants to delete that directory.
+Action: stop and choose a dedicated generated output directory before running generation. `author-icon` refreshes the output directory contents directly.
 
 ## Generic Skill Becomes A One-Off Fixture
 

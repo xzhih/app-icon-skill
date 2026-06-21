@@ -1,4 +1,4 @@
-# App Icon Skill
+# App Icon Gen
 
 **English** | [简体中文](README.zh.md)
 
@@ -7,13 +7,13 @@ Create app icons from briefs, references, brand assets, SVGs, generated concepts
 ## Install
 
 ```bash
-npx skills@latest add xzhih/app-icon-skill --skill app-icon-skill
+npx skills@latest add xzhih/app-icon-skill --skill app-icon-gen
 ```
 
 ## Start a Request
 
 ```text
-Use $app-icon-skill to create and verify an app icon package from this brief/reference/brand asset: ...
+Use $app-icon-gen to create and verify an app icon package from this brief/reference/brand asset: ...
 ```
 
 Include any source material you have:

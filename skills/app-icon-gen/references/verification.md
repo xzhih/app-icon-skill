@@ -16,7 +16,7 @@ This skill checks local SVG assets, rounded preview outputs, unrounded app outpu
 Run from the skill directory:
 
 ```bash
-npm --prefix scripts install
+npm --prefix scripts ci
 npm --prefix scripts run prepare-bitmap-layer -- --input "${PWD}/path/to/source.jpg" --out "${PWD}/build/source-layer.png"
 npm --prefix scripts run verify -- --out "${PWD}/build/my-icon"
 ```

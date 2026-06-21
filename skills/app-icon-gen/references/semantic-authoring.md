@@ -13,7 +13,10 @@ Semantic authoring means creating a small set of meaningful SVG layers. It is no
 Run:
 
 ```bash
-npm --prefix scripts run author-icon -- --spec "${PWD}/build/my-icon-spec.json" --out "${PWD}/build/my-icon"
+delivery="${PWD}/build/my-icon"
+mkdir -p "$delivery/tmp/work"
+# Write the spec to "$delivery/tmp/work/spec.json" before generation.
+npm --prefix scripts run author-icon -- --spec "$delivery/tmp/work/spec.json" --out "$delivery"
 ```
 
 Required output:

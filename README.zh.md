@@ -1,4 +1,4 @@
-# App Icon Skill
+# App Icon Gen
 
 [English](README.md) | **简体中文**
 
@@ -7,13 +7,13 @@
 ## 安装
 
 ```bash
-npx skills@latest add xzhih/app-icon-skill --skill app-icon-skill
+npx skills@latest add xzhih/app-icon-skill --skill app-icon-gen
 ```
 
 ## 开始请求
 
 ```text
-使用 $app-icon-skill 根据这个需求说明/参考图/品牌素材创建 app icon：...
+使用 $app-icon-gen 根据这个需求说明/参考图/品牌素材创建 app icon：...
 ```
 
 可提供素材：
