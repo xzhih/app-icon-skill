@@ -16,6 +16,7 @@ Run:
 delivery="${PWD}/build/my-icon"
 mkdir -p "$delivery/tmp/work"
 # Write the spec to "$delivery/tmp/work/spec.json" before generation.
+# If source evidence exists, copy the selected source/concept to "$delivery/my-icon.origin.png" or "$delivery/my-icon.origin.svg".
 npm --prefix scripts run author-icon -- --spec "$delivery/tmp/work/spec.json" --out "$delivery"
 ```
 
@@ -26,6 +27,7 @@ my-icon.preview.svg
 my-icon.preview.png
 my-icon.svg
 my-icon.png
+my-icon.origin.png or my-icon.origin.svg, when source evidence exists
 layers/*.svg or *.png
 MyIcon.icon/
   Assets/*.svg or *.png
@@ -38,9 +40,9 @@ tmp/work/<repair scratch and candidates>
 
 The `.icon` bundle name should use UpperCamelCase.
 
-`*.preview.*` is the rounded review/presentation output and is the default reference-comparison target. The plain root `.svg`/`.png` pair is the unrounded source/app canvas.
+`*.preview.*` is the rounded review/presentation output and is the default reference-comparison target. The plain root `.svg`/`.png` pair is the unrounded source/app canvas. `*.origin.*` is the selected source/reference/generated concept evidence and must stay outside `.icon/Assets`.
 
-Delivery-layout `author-icon` reruns preserve existing `tmp/work/` contents so repair scratch remains available across spec regeneration. The current spec copy at `tmp/work/spec.json` is overwritten on each rerun.
+Delivery-layout `author-icon` reruns preserve existing `tmp/work/` contents and root `.origin.png`/`.origin.svg` source evidence so repair scratch remains available across spec regeneration. The current spec copy at `tmp/work/spec.json` is overwritten on each rerun.
 
 The script packages an agent-authored spec. It should not call agents, trace pixels, or embed the reference image as `<image>`.
 
@@ -48,7 +50,7 @@ Write spec `layers` in bottom-to-top visual order. Use the first layer for the l
 
 Simple solid or gradient backgrounds belong in `icon.json.fill`. Keep a local square `layers/01-background.svg` and include the background in the preview and app SVG/PNG outputs for visual comparison, but do not copy simple backgrounds into `.icon/Assets`. Complex visual backgrounds may be copied into `.icon/Assets` as a bottom layer when the layer sets `composer.background_role: "complex"`.
 
-Do not turn the `.icon` bundle into a single rendered PNG snapshot. A full-canvas reference PNG may be useful as `baseline.png` or comparison evidence, but it should not be the only Icon Composer asset. If the artwork cannot be separated into fill plus foreground layers, mark the result `needs-source-vector`, `needs-repair`, or a non-composition baseline instead of calling it an Icon Composer package.
+Do not turn the `.icon` bundle into a single rendered PNG snapshot. A full-canvas reference PNG may be useful as root `*.origin.png` source evidence or comparison evidence under `tmp/work/`, but it should not be the only Icon Composer asset. If the artwork cannot be separated into fill plus foreground layers, mark the result `needs-source-vector`, `needs-repair`, or a non-composition baseline instead of calling it an Icon Composer package.
 
 After generating the package, compare the local background layer with `<Name>.icon/icon.json.fill`. A preview-only background must not mask an accidental `automatic` or `solid` fill in the Icon Composer bundle. For simple fills, the preview background should be the same broad fill/gradient intent; do not add localized sheen bands, top bars, edge strips, rounded platform masks, or material patches that Icon Composer fill cannot reproduce.
 
@@ -72,11 +74,14 @@ For smooth identity marks, owned source-vector substitution is a repair path whe
 
 Component-level bitmap vectorization is allowed when it preserves layer semantics better than hand-authored guesswork. Use it for supplied/generated/user-owned bitmaps with a few separable foreground parts, such as a colored handset plus a separate speech shape. Segment the actual user/reference bitmap by color, alpha, luminance, or region; trace each meaningful component mask into one clean SVG path or compound path; then author the fill, gradient, and layer order in the JSON spec. Do not import the mask PNG, the full rendered icon, or a downloaded public SVG as the deliverable source.
 
+For simple, explicit components, use trace as measurement evidence rather than final geometry. If a segmented component is clearly a circle, dot, rounded square, rounded rectangle, capsule, pill, basic polygon, or simple pane, read its bbox, centroid, radius/corner intent, and color from the trace or mask, then redraw it as a spec-authored SVG primitive/path with smooth `C`/`Q` curves. Do this when the trace produces pixel-stepped edges, tiny wiggles, uneven corner tangents, or unnecessary commands. Keep the measured bounds and visual role in `source_analysis.components[].spec_constraints`, regenerate with `author-icon`, and rerun `geometry-audit` plus `verify`.
+
 For this route, keep the spec honest:
 
 - `semantic_review.status` is usually `visually-close`, not `exact-enough`, unless a human/user/independent review accepts exact-enough identity.
-- `semantic_review.notes` should state that foreground paths came from locally segmented supplied/generated pixels.
+- `semantic_review.notes` should state whether foreground paths came from locally segmented supplied/generated pixels or from simple components redrawn from segmented bounds.
 - `source_analysis.components[]` should map one visual component to one SVG layer and include constraints such as "single clean path" and "no source bitmap."
+- For simple redrawn components, record constraints such as "redrawn rounded rectangle from segmented bbox" or "redrawn dot from segmented center/radius"; do not describe them as raw traced paths.
 - Run `geometry-audit` on traced SVG layers; reject paths with excessive commands, line-heavy stair steps, micro-segment noise, or fake split layers.
 - Keep material, bevel, glow, and lighting out of `.icon/Assets`; if the reference has those effects, treat them as preview/verification evidence or Icon Composer handoff.
 

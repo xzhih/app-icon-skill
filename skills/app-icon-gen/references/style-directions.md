@@ -8,7 +8,7 @@ Each direction must produce a `semantic_icon_design` first. Image generation and
 
 1. Pick one primary direction from the table.
 2. Prefer `high` convertibility unless the user's brief truly needs a lower-convertibility direction.
-3. Default to one background plus 1-4 foreground/accent layers. Allow 5-7 foreground groups only for directions that explicitly need separable sticker or ribbon parts, and only when every group is named, bounded, and independently drawable.
+3. Default to one background plus 1-4 foreground/accent layers. Allow 5-7 foreground groups only for directions that explicitly need separable sticker or pane parts, and only when every group is named, bounded, and independently drawable.
 4. Choose shape models before colors: single path, compound path, mirrored shapes, ribbon/loop, plates, or simple silhouette. Then choose a coherent palette that fits the app tone.
 5. Keep gradients subordinate to the subject: low-to-medium contrast, smooth adjacent hues or monochrome ramps, no rainbow or high-contrast corner-to-corner clashes.
 6. Do not select a direction that requires unstructured shadow, dirty glow, noisy blur, or detailed rendering to be recognizable. Controlled translucency, broad gradients, and low-frequency highlights are allowed only when each effect belongs to a named layer and has an SVG or clean PNG fallback route.
@@ -29,7 +29,7 @@ Each direction must produce a `semantic_icon_design` first. Image generation and
 | `dark-gradient-pale-orbit-cluster` | high | calm wellness, plant-care, sleep, focus, habit, or cyclical utility icons | solid or same-hue gradient field, 5-7 independent pure black/white capsule/seed layers, optional background-colored center overlay | literal flower illustration, stem, center pollen, glow, blur, shadow, true holes, cream foreground |
 | `organic-blob-mark` | high | lightweight identity marks, mapping, ideas, soft utilities | solid or same-hue field plus one pure black/white organic path and optional dot | splatter, paw print, thin connectors, tinted foreground |
 | `souvenir-decal-stickers` | medium | playful collection, cafe, music, maker, travel, memory, and tag/pin apps | pale gray-blue surface plus 2-3 small die-cut sticker groups | fixed travel subjects, oversized sticker collage, handle/title text |
-| `glass-ribbon-cluster` | medium-low | camera, video, filter, music, creative tools | black stage plus 6-7 separable slender curved glass-panel shards | waveform, equalizer, stacked waves, triangular tiles, glow, plastic shine |
+| `flat-color-rounded-pane-cluster` | medium-low | camera, video, filter, music, creative tools | black stage plus 6-7 separable smooth rounded slender curved solid-color panes | waveform, equalizer, stacked waves, triangular tiles, hard clipped terminals, internal seams, borders, glow, plastic shine |
 
 Lower-convertibility directions are allowed only when the semantic layer plan is still explicit and bounded. If the prompt needs more than 5-7 foreground groups or relies on baked shadow to read, reject it before generation.
 
@@ -167,15 +167,15 @@ Use when the app should feel playful, collectible, or personal through a small s
 - Image generation constraint: preserve the small decal scale and quiet background. Do not add a handle, title word, appliance hardware, readable labels, or fixed travel subjects unless the app calls for them. Use abstract block marks where a sticker would otherwise contain text.
 - Conversion risk: medium. Each sticker group must remain independently redrawable; use SVG for border/interior shapes and reserve PNG fallback only for a user-accepted sticker that is too dense to redraw cleanly.
 
-### `glass-ribbon-cluster`
+### `flat-color-rounded-pane-cluster`
 
-Use for creative tools where a black stage and separated colorful slender curved glass-panel shards can carry the identity without a literal camera or video glyph.
+Use for creative tools where a black stage and separated colorful smooth rounded slender curved flat color-panel panes can carry the identity without a literal camera or video glyph.
 
-- Semantic design bias: flat black stage, one large pale slender curved glass pane, 5-6 colored slender curved glass-panel shards, all separated by visible black gaps.
-- Shape models: `slender curved leaf pane`, `boomerang pane`, `tapered crescent pane`, `curved wedge pane`, `loose prism cluster`.
-- Good metaphors: filter panes, color grading fragments, creative lens shards, media prism panes, layered visual effects.
-- Image generation constraint: choose the pane arrangement from app semantics; do not default to a waveform, audio-band stack, equalizer, continuous rainbow ribbon, broad triangular/kite/trapezoid tiles, or copied source arrangement. Allow restrained glass depth through subtle same-hue pane gradients and controlled darker edges, but no long white shine streaks, plastic shine, gel bevel, glow, blur, tiny confetti, or lens simulation.
-- SVG risk: medium-low because of layer count and gradients; keep each pane simple, separated, and independently drawable. Use PNG fallback only for a user-approved pane gradient that cannot be approximated as SVG.
+- Semantic design bias: flat black stage, one large pale smooth rounded slender curved pane, 5-6 colored smooth rounded slender curved panes, all separated by visible black gaps. Each pane is one continuous solid flat fill with no visible internal boundary and soft rounded tapered ends.
+- Shape models: `smooth rounded slender curved leaf pane`, `boomerang pane`, `tapered crescent pane with rounded ends`, `curved wedge pane with no hard-clipped terminals`, `loose prism cluster`.
+- Good metaphors: filter panes, color grading fragments, creative lens panes, media prism panes, layered visual effects.
+- Image generation constraint: choose the pane arrangement from app semantics; do not default to a waveform, audio-band stack, equalizer, continuous rainbow ribbon, broad triangular/kite/trapezoid tiles, or copied source arrangement. Do not allow hard clipped terminals, flat chopped ends, straight cut corners, angular polygon cuts, internal seams, internal bands, curved interior divisions, two-tone sections, borders, outlines, rims, sidewalls, long white shine streaks, plastic shine, gel bevel, glow, blur, tiny confetti, or lens simulation.
+- SVG risk: medium-low because of layer count; keep each pane simple, separated, solid-filled, borderless, smoothly rounded, and independently drawable. Use PNG fallback only for a user-approved strict-fidelity flat pane with clean edges and no visible internal seam or band.
 
 ## Style-To-Design Rule
 

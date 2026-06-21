@@ -31,6 +31,8 @@ Then choose the lightest route that can produce a real package:
 
 Do not ask a setup questionnaire just because the user says "generate app icon". Ask only when the app identity, brand direction, or concept selection cannot be inferred safely.
 
+When a supplied reference, source vector, or generated concept drives the package, copy the selected source evidence to `<delivery>/<delivery-name>.origin.png` or `<delivery>/<delivery-name>.origin.svg`. Keep only the selected evidence file at the delivery root; keep unused candidates and repair inputs under `<delivery>/tmp/work/`. The `.origin.*` file is for provenance and review only, never an Icon Composer import asset.
+
 If the user supplies or generates a final rendered PNG with glass, refraction, blur, shadows, gradient material, or Icon Composer lighting, do not segment it directly. Treat it as style evidence and author clean SVG layers or clean authored PNG layers that can be adjusted in Icon Composer. PNG is valid source material when it is a deliberate flat color, linear gradient, text/raster, dense brand, or custom-gradient layer with clean alpha; only reject dirty source-cut PNGs that carry background residue or baked material.
 
 When the reference appears to be a platform/Icon Composer final render, choose the production package target by default. The local preview is then allowed to look flatter than the reference because it represents the clean base layers the user will tune in Icon Composer. Only create a local presentation mock with simulated material when the user explicitly asks for a rendered preview; keep that mock outside `.icon/Assets` and record that it is not the production source package.
@@ -49,6 +51,7 @@ Run:
 delivery="${PWD}/build/my-icon"
 mkdir -p "$delivery/tmp/work"
 # Write the spec to "$delivery/tmp/work/spec.json" before generation.
+# If source evidence exists, copy the selected source/concept to "$delivery/my-icon.origin.png" or "$delivery/my-icon.origin.svg".
 npm --prefix scripts run author-icon -- --spec "$delivery/tmp/work/spec.json" --out "$delivery"
 ```
 

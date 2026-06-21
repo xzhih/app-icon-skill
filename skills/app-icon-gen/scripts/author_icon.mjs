@@ -1,6 +1,9 @@
 #!/usr/bin/env node
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { constants } from "node:fs";
+import { access, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
+import { promisify } from "node:util";
 import { Resvg } from "@resvg/resvg-js";
 import {
   PNG_FALLBACK_CATEGORIES,
@@ -17,6 +20,18 @@ import {
 
 const DEFAULT_CANVAS = 1024;
 const DEFAULT_RADIUS = 224;
+const execFileAsync = promisify(execFile);
+const APPLE_EXPORT_SIZE = 1024;
+const APPLE_EXPORT_SCALE = 1;
+const APPLE_EXPORT_PLATFORMS = ["iOS", "macOS", "watchOS"];
+const APPLE_EXPORT_RENDITIONS = [
+  { name: "Default" },
+  { name: "Dark" },
+  { name: "TintedLight", tintColor: "0.25", tintStrength: "0.75" },
+  { name: "TintedDark", tintColor: "0.25", tintStrength: "0.75" },
+  { name: "ClearLight" },
+  { name: "ClearDark" },
+];
 const SEMANTIC_REVIEW_STATUSES = new Set([
   "exact-enough",
   "visually-close",
@@ -627,15 +642,16 @@ function outputNames(spec, { layout = "package", deliveryStem = null } = {}) {
 
 function outputLayout(outDir, args) {
   if (args.layout === "delivery") {
+    const deliveryStem = safeName(basename(outDir));
     return {
       layout: "delivery",
-      deliveryStem: safeName(basename(outDir)),
+      deliveryStem,
       readmePath: resolve(outDir, "tmp", "README.md"),
       reportsDir: resolve(outDir, "tmp", "reports"),
       styleReportPath: resolve(outDir, "tmp", "reports", "style-report.json"),
       workSpecPath: resolve(outDir, "tmp", "work", "spec.json"),
       workSpecRelative: "tmp/work/spec.json",
-      preserveRelPaths: ["tmp/work"],
+      preserveRelPaths: ["tmp/work", `${deliveryStem}.origin.png`, `${deliveryStem}.origin.svg`],
     };
   }
   return {
@@ -647,6 +663,118 @@ function outputLayout(outDir, args) {
     workSpecPath: null,
     workSpecRelative: null,
     preserveRelPaths: [],
+  };
+}
+
+function relPath(...parts) {
+  return parts.join("/");
+}
+
+async function executableExists(path) {
+  try {
+    await access(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function iconComposerIctoolCandidates() {
+  const candidates = [];
+  const override = process.env.APP_ICON_GEN_ICON_COMPOSER_ICTOOL || process.env.ICON_COMPOSER_ICTOOL;
+  if (override) {
+    candidates.push(resolve(override));
+  }
+  const applicationsDir = "/Applications";
+  try {
+    const entries = await readdir(applicationsDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !entry.name.endsWith(".app")) {
+        continue;
+      }
+      const appPath = resolve(applicationsDir, entry.name);
+      if (entry.name.startsWith("Icon Composer")) {
+        candidates.push(resolve(appPath, "Contents", "Executables", "ictool"));
+      }
+      if (entry.name.startsWith("Xcode")) {
+        candidates.push(resolve(appPath, "Contents", "Applications", "Icon Composer.app", "Contents", "Executables", "ictool"));
+      }
+    }
+  } catch {
+    // Missing or unreadable /Applications just means there is no automatic Apple export path.
+  }
+  return [...new Set(candidates)];
+}
+
+async function findIconComposerIctool() {
+  if (/^(1|true|yes)$/i.test(process.env.APP_ICON_GEN_SKIP_APPLE_EXPORTS ?? "")) {
+    return { path: null, reason: "disabled-by-environment" };
+  }
+  if (process.platform !== "darwin") {
+    return { path: null, reason: "not-macos" };
+  }
+  for (const candidate of await iconComposerIctoolCandidates()) {
+    if (await executableExists(candidate)) {
+      return { path: candidate, reason: "found" };
+    }
+  }
+  return { path: null, reason: "icon-composer-ictool-not-found" };
+}
+
+async function writeAppleExports(outDir, bundleDir) {
+  const tool = await findIconComposerIctool();
+  const base = {
+    width: APPLE_EXPORT_SIZE,
+    height: APPLE_EXPORT_SIZE,
+    scale: APPLE_EXPORT_SCALE,
+    platforms: APPLE_EXPORT_PLATFORMS,
+    renditions: APPLE_EXPORT_RENDITIONS.map((rendition) => rendition.name),
+    files: [],
+  };
+  if (!tool.path) {
+    return {
+      status: "skipped",
+      reason: tool.reason,
+      ...base,
+    };
+  }
+
+  const appleDir = resolve(outDir, "apple");
+  const files = [];
+  for (const platform of APPLE_EXPORT_PLATFORMS) {
+    const platformDir = resolve(appleDir, platform);
+    await mkdir(platformDir, { recursive: true });
+    for (const rendition of APPLE_EXPORT_RENDITIONS) {
+      const outputPath = resolve(platformDir, `${rendition.name}.png`);
+      const args = [
+        bundleDir,
+        "--export-image",
+        "--output-file",
+        outputPath,
+        "--platform",
+        platform,
+        "--rendition",
+        rendition.name,
+        "--width",
+        String(APPLE_EXPORT_SIZE),
+        "--height",
+        String(APPLE_EXPORT_SIZE),
+        "--scale",
+        String(APPLE_EXPORT_SCALE),
+      ];
+      if (rendition.tintColor != null) {
+        args.push("--tint-color", rendition.tintColor, "--tint-strength", rendition.tintStrength);
+      }
+      await execFileAsync(tool.path, args, { maxBuffer: 1024 * 1024 });
+      files.push(relPath("apple", platform, `${rendition.name}.png`));
+    }
+  }
+
+  return {
+    status: "generated",
+    tool: tool.path,
+    ...base,
+    files,
   };
 }
 
@@ -745,6 +873,7 @@ async function main() {
 
   const outputs = await writeCompositeOutputs(outDir, spec, layout);
   await writeFile(resolve(bundleDir, "icon.json"), `${JSON.stringify(iconJson(spec, decisions), null, 2)}\n`, "utf8");
+  const appleExports = await writeAppleExports(outDir, bundleDir);
 
   const formatSet = new Set(decisions.map((decision) => decision.layer.composer.format));
   const jsonDecisions = iconComposerJsonDecisions(decisions);
@@ -763,6 +892,7 @@ async function main() {
     app_png: outputs.appPng,
     layers: spec.layers.map((layer) => sourceLayerPath(spec, layer)),
     icon_composer_bundle: `${spec.name}.icon`,
+    apple_exports: appleExports,
     icon_composer_asset_format: formatSet.size === 1 ? [...formatSet][0] : "mixed",
     icon_composer_assets: decisions.map((decision) => `${spec.name}.icon/Assets/${decision.assetName}`),
     icon_composer_json_layer_order: "front-to-back",

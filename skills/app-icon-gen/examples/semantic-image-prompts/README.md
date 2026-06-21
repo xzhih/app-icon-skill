@@ -70,4 +70,4 @@ Do not include the entire SVG conversion policy in the creative prompt. The prom
 | `kinetic-pop-tempostride-ribbon.md` | `kinetic-pop` | energetic fitness, mobility, event, or fast-action icon with a coherent adjacent-color gradient and one bold motion symbol |
 | `organic-blob-fusemap.md` | `organic-blob-mark` | clean light-field identity mark with one app-specific organic shape and optional small companion mark |
 | `souvenir-decal-stickers.md` | `souvenir-decal-stickers` | playful collection, cafe, music, maker, memory, or local app icon with a pale gray-blue surface and 2-3 app-specific die-cut decal stickers |
-| `glass-ribbon-filterwave.md` | `glass-ribbon-cluster` | camera, video, music, or creative icon with a black stage and an app-specific cluster of separated colorful ribbon shards |
+| `glass-ribbon-filterwave.md` | `flat-color-rounded-pane-cluster` | camera, video, music, or creative icon with a black stage and separated solid-color smooth rounded curved panes |

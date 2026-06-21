@@ -7,16 +7,17 @@ description: Use when creating, repairing, packaging, or verifying app icons fro
 
 Create local review assets and reusable app icon packages from a JSON spec. The normal route is semantic layered authoring: a small set of meaningful SVG/base-shape layers or deliberately clean PNG fallback layers, rounded preview assets, unrounded app/source assets, separated `.icon` assets when needed, and verification evidence.
 
-This skill does not automate Icon Composer and does not prove final platform rendering. Claim that only when the user imports the package and provides evidence.
+This skill may export rendered PNGs with Icon Composer's bundled `ictool` when it is locally available on macOS. It does not prove app integration or final platform rendering beyond those exported PNG files.
 
 ## Hard Contract
 
 For every new or repaired icon, use one generation root: the user-facing delivery directory.
 
 - Write the current spec at `<delivery>/tmp/work/spec.json` before generation.
+- When a user source image/vector or selected generated concept exists, keep exactly one visible source evidence file at `<delivery>/<delivery-name>.origin.png` or `<delivery>/<delivery-name>.origin.svg`; put unselected candidates under `<delivery>/tmp/work/`.
 - Put every intermediate artifact under `<delivery>/tmp/work/` as it is created: masks, threshold tests, extracted foregrounds, traced candidates, comparison images, notes, and repair scratch.
 - Generate with `author-icon --spec <delivery>/tmp/work/spec.json --out <delivery>`.
-- Reruns may overwrite generated root files, `layers/`, `.icon/`, and `tmp/reports/`; they must preserve existing `tmp/work/` except for replacing `tmp/work/spec.json` with the current spec.
+- Reruns may overwrite generated root files, `layers/`, `.icon/`, `apple/`, and `tmp/reports/`; they must preserve existing `tmp/work/` except for replacing `tmp/work/spec.json` with the current spec, and preserve `.origin.png`/`.origin.svg` unless the selected source changes.
 - Do not generate a full package in another directory and reorganize or copy it into the delivery directory.
 - Do not patch generated `layers/`, `.icon/Assets`, or `icon.json`; update the spec and regenerate.
 
@@ -28,7 +29,12 @@ Normal delivery layout:
   <delivery-name>.preview.png
   <delivery-name>.svg
   <delivery-name>.png
+  <delivery-name>.origin.png or <delivery-name>.origin.svg  # when source evidence exists
   <Name>.icon/
+  apple/                              # when macOS Icon Composer ictool is available
+    iOS/{Default,Dark,TintedLight,TintedDark,ClearLight,ClearDark}.png
+    macOS/{Default,Dark,TintedLight,TintedDark,ClearLight,ClearDark}.png
+    watchOS/{Default,Dark,TintedLight,TintedDark,ClearLight,ClearDark}.png
   layers/
   tmp/
     reports/
@@ -36,15 +42,15 @@ Normal delivery layout:
       spec.json
 ```
 
-The visible delivery root must stay limited to `.svg`, `.png`, `.preview.svg`, `.preview.png`, `.icon`, `layers/`, and `tmp/`.
+The visible delivery root must stay limited to `.svg`, `.png`, `.preview.svg`, `.preview.png`, `.origin.png`, `.origin.svg`, `.icon`, `apple/`, `layers/`, and `tmp/`.
 
 ## Workflow
 
 1. Inspect supplied sources before asking questions: attachments, paths, app metadata, existing assets, screenshots, SVG/logo files, `.icon` bundles, and project-local source vectors.
 2. Choose one route: source conversion, generated concept to package, direct semantic authoring, or existing `.icon` refinement.
 3. Read only the route-specific references below.
-4. Write or update `<delivery>/tmp/work/spec.json`; keep layers in bottom-to-top visual order.
-5. Generate directly into the delivery directory.
+4. Write or update `<delivery>/tmp/work/spec.json`; keep layers in bottom-to-top visual order. If source evidence exists, copy the selected source or concept to `<delivery>/<delivery-name>.origin.png` or `<delivery>/<delivery-name>.origin.svg`.
+5. Generate directly into the delivery directory. On macOS, if Icon Composer.app's `ictool` exists under `/Applications/Icon Composer*.app` or `/Applications/Xcode*.app/Contents/Applications/Icon Composer.app`, `author-icon` also writes 1024px rendered PNG products under `apple/`.
 6. Run `verify`; add `--reference` when a reference image exists. Normalize the reference first only when its canvas/size/mask differs from the preview canvas.
 7. Inspect generated preview/app assets, `.icon/Assets`, `icon.json`, reports, and any reference side-by-side/overlay/diff before completing.
 8. If verification or inspection fails, repair the spec, regenerate, and verify again.
@@ -94,8 +100,10 @@ Use absolute paths for script inputs and outputs.
 Complete only when all applicable checks are true:
 
 - Required root assets, `layers/`, `.icon/`, `tmp/reports/style-report.json`, and `tmp/work/spec.json` exist.
+- When a source/reference/generated concept drove the package, `<delivery-name>.origin.png` or `<delivery-name>.origin.svg` exists at the delivery root and is not imported into `.icon/Assets`.
 - `tmp/reports/package-verification.json.outcome.completion_status` is `"complete_candidate"`.
 - Preview SVG/PNG are the rounded local visual contract; root SVG/PNG are the unrounded app/source canvas.
+- `apple/` exports, when present, are generated products rather than `verify` gates.
 - `.icon/Assets` contain clean source assets, not a single full rendered app icon unless the accepted route is a documented PNG fallback.
 - `svg_material_warnings` and `png_layer_hygiene` are empty or explicitly accepted with evidence.
 - For reference matching, side-by-side, overlay, and diff were generated and inspected; mean delta and `local_sample_gate` either pass the route target or the accepted semantic tradeoff is recorded.
@@ -103,4 +111,4 @@ Complete only when all applicable checks are true:
 
 Do not widen completion into Icon Composer import, app integration, publication, or platform-specific final rendering unless the user explicitly asks for that.
 
-Final response must include the delivery path, `.icon` asset formats, `completion_status`, reference mean delta when available, local sample gate when available, `svg_material_warnings`, `png_layer_hygiene`, and whether side-by-side/overlay/diff/assets were inspected.
+Final response must include the delivery path, source evidence file when applicable, `.icon` asset formats, `completion_status`, reference mean delta when available, local sample gate when available, `svg_material_warnings`, `png_layer_hygiene`, and whether side-by-side/overlay/diff/assets were inspected.

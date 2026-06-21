@@ -327,7 +327,7 @@ Symptoms:
 - reference diff is excellent, but Icon Composer cannot adjust background, material, or appearance modes independently
 - `icon.json.fill` exists but is visually hidden by the full-artwork PNG
 
-Action: do not call this an Icon Composer composition. Keep the full PNG as `baseline.png` or reference evidence outside `.icon/Assets`. Rebuild the `.icon` from `icon.json.fill` plus separated foreground SVG/PNG layers, or mark the task `needs-source-vector`/`needs-repair` when clean separation is not possible.
+Action: do not call this an Icon Composer composition. Keep the selected full PNG as root `*.origin.png` source evidence, or keep extra comparison candidates under `tmp/work/`; never put it in `.icon/Assets`. Rebuild the `.icon` from `icon.json.fill` plus separated foreground SVG/PNG layers, or mark the task `needs-source-vector`/`needs-repair` when clean separation is not possible.
 
 ## Edge Hygiene Passes But The PNG Is Still Dirty
 

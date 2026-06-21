@@ -86,6 +86,8 @@ For strict reference reproduction, iterate until mean delta is `< 10` and `local
 
 Numeric pass is not enough for repeated rounded geometry. For bars, panes, tiles, stacked plates, or slanted rounded panels, zoom the preview and inspect corners, joins, and repeated sibling shapes after the mean/local gates pass. A kinked corner, doubled curve, tiny notch, or tangent break is a geometry failure even when the reference mean is below target. Repair the semantic path and regenerate instead of adding rim/material helpers or choosing PNG only to hide the defect.
 
+Numeric pass is also not enough for simple explicit components. For dots, rounded squares, capsules, pills, simple panes, and basic polygons, inspect the isolated asset and preview at high zoom. If a traced component has pixel-stepped sides, uneven corner tangents, tiny wiggles, micro-segments, or many commands for a shape that should be primitive-like, redraw it in the spec from the measured bbox/center/radius/color instead of accepting the trace. The repaired layer should have stable bounds, clean curves, low command count, `geometry-audit.status` `"ok"`, and no material helpers.
+
 Geometry audit is not enough for smooth symbolic marks. For loops, chain links, knots, ribbons, mascot silhouettes, and brand-like contours, inspect `reference-side-by-side.png` for curve rhythm, mass consistency, terminal shape, and negative-space likeness. A path can have low command count, no meaningful micro-segments, and still look hand-drawn because the visual shape model is wrong. Treat that as `needs_repair` even when package structure, SVG material checks, and local samples pass.
 
 For component-level bitmap vectorization, a strict numeric pass proves only that the locally traced component paths match the supplied bitmap preview. It does not prove official/source-vector brand identity. Keep the package in `visually-close` or `review_required` unless the user, a human, or an independent reviewer accepts the semantic approximation. Still require clean SVG assets, `geometry-audit` without meaningful path-noise warnings, `svg_material_warnings` empty, `png_layer_hygiene` empty, side-by-side/overlay/diff inspection, and `source_analysis.components[]` coverage for every traced component.
@@ -293,9 +295,11 @@ For `author-icon`, verify:
 <delivery-name>.preview.png
 <delivery-name>.svg
 <delivery-name>.png
+<delivery-name>.origin.png or <delivery-name>.origin.svg, when source evidence exists
 layers/*.svg or *.png
 <Name>.icon/Assets/*.svg or *.png
 <Name>.icon/icon.json
+apple/<platform>/<rendition>.png, when macOS Icon Composer ictool is available
 tmp/reports/style-report.json
 tmp/reports/package-verification.json
 tmp/README.md
@@ -303,14 +307,16 @@ tmp/work/spec.json
 tmp/work/<repair scratch and candidates>
 ```
 
-Each icon directory must keep preview/app outputs separate from the Apple `.icon` bundle.
-In delivery layout, `author-icon` preserves existing `tmp/work/` files when rerun and overwrites only the copied `spec.json`; reports under `tmp/reports/` are regenerated verification evidence.
+Each icon directory must keep preview/app outputs, source evidence, and optional rendered Apple PNG products separate from the Apple `.icon` bundle.
+In delivery layout, `author-icon` preserves existing `tmp/work/` files and `<delivery-name>.origin.png`/`<delivery-name>.origin.svg` when rerun, and overwrites only the copied `spec.json`; reports under `tmp/reports/` are regenerated verification evidence.
 
 Check:
 
 - `.icon` bundle name is UpperCamelCase
 - `style-report.json.preview_svg` and `preview_png` exist and are the rounded local visual contract
 - `style-report.json.app_svg` and `app_png` exist and are unrounded app/source canvas outputs
+- `style-report.json.apple_exports` records `"generated"` with `apple/` file paths, or `"skipped"` with a reason; do not fail package verification only because Apple exports are skipped
+- if a user source, reference, or generated concept drove the package, exactly one selected root `.origin.png` or `.origin.svg` exists as source evidence, while unselected candidates stay under `tmp/work/`
 - app/source outputs do not contain the preview clipping mask
 - source `layers/*.svg` or `layers/*.png` are in bottom-to-top visual order, while `.icon/icon.json.groups[].layers` is in front-to-back Icon Composer display order so overlapping foreground layers render correctly
 - PNG fallback source layers are readable PNG files and map to PNG Icon Composer assets

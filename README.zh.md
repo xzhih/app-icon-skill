@@ -26,5 +26,7 @@ npx skills@latest add xzhih/app-icon-skill --skill app-icon-gen
 
 - 预览 SVG/PNG
 - app/source SVG/PNG
+- 使用原图或生成概念时保留 origin PNG/SVG
 - 分层素材
+- macOS 且可用 Icon Composer 时生成 Apple 渲染 PNG
 - 验证报告和参考对比图

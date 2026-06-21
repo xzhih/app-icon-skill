@@ -26,5 +26,7 @@ Include any source material you have:
 
 - Preview SVG/PNG
 - App/source SVG/PNG
+- Origin PNG/SVG when a source or generated concept is used
 - Layered assets
+- Apple-rendered PNGs on macOS when Icon Composer is available
 - Verification reports and reference comparisons

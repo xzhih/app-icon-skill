@@ -35,9 +35,11 @@ The related app-icon design session emphasizes simpler frontal artwork, bolder s
 ## Skill Output Rules
 
 - Keep preview/app SVG/PNG outputs separate from the Apple `.icon` bundle.
-- In delivery layout, put `<delivery-name>.preview.svg`, `<delivery-name>.preview.png`, `<delivery-name>.svg`, `<delivery-name>.png`, root `layers/*.svg` or `layers/*.png`, root `<IconName>.icon/`, `tmp/reports/style-report.json`, and `tmp/README.md` under the delivery root.
+- In delivery layout, put `<delivery-name>.preview.svg`, `<delivery-name>.preview.png`, `<delivery-name>.svg`, `<delivery-name>.png`, optional source evidence `<delivery-name>.origin.png` or `<delivery-name>.origin.svg`, root `layers/*.svg` or `layers/*.png`, root `<IconName>.icon/`, optional `apple/` rendered products, `tmp/reports/style-report.json`, and `tmp/README.md` under the delivery root.
 - Put only Icon Composer import assets and `icon.json` inside the UpperCamelCase `.icon` bundle.
-- Use `*.preview.*` for rounded review/presentation and reference diff. Use the plain root `.svg`/`.png` pair for the unrounded source/app canvas.
+- Use `*.preview.*` for rounded review/presentation and reference diff. Use the plain root `.svg`/`.png` pair for the unrounded source/app canvas. Use `*.origin.*` only for the selected source/reference/generated concept evidence; do not import it into `.icon/Assets`.
+- On macOS, when Icon Composer.app's bundled `ictool` exists, `author-icon` exports rendered 1024px PNG products under `apple/<platform>/<rendition>.png`. Platforms are `iOS`, `macOS`, and `watchOS`; renditions are `Default`, `Dark`, `TintedLight`, `TintedDark`, `ClearLight`, and `ClearDark`. Use `tint-color 0.25` and `tint-strength 0.75` for the tinted renditions.
+- Treat `apple/` as rendered product output, not as package validation evidence. Absence of `apple/` on non-macOS machines or machines without Icon Composer.app's `ictool` is expected.
 - Omit `preview.html`.
 - Do not emit `<text>` in `.icon/Assets/*.svg`. A local source SVG may contain `<text>` only when that layer is rendered to PNG before Icon Composer import.
 - Do not emit `<image>` in `.icon/Assets/*.svg`. Render embedded-image layers to PNG before Icon Composer import.
