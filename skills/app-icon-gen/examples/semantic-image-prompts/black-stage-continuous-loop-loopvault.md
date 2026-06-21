@@ -11,6 +11,8 @@ Expected source-layer mapping:
 - `inner-gap-cover` -> one background-colored SVG overlay shape
 - `accent-state` -> one small high-saturation SVG rounded square
 
+For vivid blue or similarly saturated stages, the preferred rendered product is often not a flatter local preview. Keep the source SVG assets flat, then use Icon Composer group settings for the material response: a two-stop same-hue `linear-gradient` fill, `features: ["refractivity"]`, `blur-material: 0.5`, `refractivity` enabled at `strength: 0.4` and `depth: 0.4`, `translucency` enabled at `value: 0.5`, and neutral `shadow`. Do not request these as baked shadows, bevels, glows, or rim strokes in the generated image.
+
 ## Style Family Template
 
 ```text
@@ -41,6 +43,7 @@ Default route: one continuous semantic SVG path or clean-mask `potrace` retrace.
 - Build `source_analysis.components[]` around one `primary-loop` component, overlay-created gaps/counters, and one optional vivid accent.
 - If retracing, threshold the connected glyph as a single foreground mask, test multiple strengths under `tmp/work/`, and keep the candidate that preserves continuity, terminal shape, and overlay gaps.
 - Recolor the main loop from the semantic contrast rule: pure white on dark/high-saturation stages or pure black on light stages. Recolor the accent to a vivid app-appropriate color.
+- For the vivid cobalt-blue route, set the production `.icon` fill and group material settings in the author spec, while keeping local source layers and `.icon/Assets/*.svg` flat. Use the local preview/reference comparison for geometry and broad palette; use `ictool` Apple exports to inspect the rendered Liquid Glass product.
 - Reject any conversion that turns the loop into unrelated fragments, keeps sampled cream/yellow antialiasing, creates an accidental infinity logo, or imports material highlights as SVG layers.
 
 ## Example Instantiation (Not A Default)
@@ -123,11 +126,48 @@ No text, watermark, infinity symbol, exact brand loop, chain link, heart, readab
       "alignment": "centered, balanced, two upright masses connected by one central bridge"
     },
     "background": {
-      "type": "solid",
+      "type": "solid_or_same_hue_gradient",
       "color": "#050609",
       "gradient_stops": [],
       "composer_fill_target": {
-        "solid": "extended-srgb:0.020 0.024 0.035 1"
+        "solid": "extended-srgb:0.020 0.024 0.035 1",
+        "blue_liquid_glass_variant": {
+          "linear-gradient": [
+            "extended-srgb:0.00392,0.34902,0.99608,1.00000",
+            "extended-srgb:0.00000,0.40784,0.99216,1.00000"
+          ],
+          "orientation": {
+            "start": { "x": 0.5, "y": 1 },
+            "stop": { "x": 0.5, "y": 0 }
+          }
+        }
+      }
+    },
+    "icon_composer_material_target": {
+      "use_when": "vivid blue or similarly saturated stage needs a richer Apple-rendered product",
+      "source_asset_rule": "keep .icon/Assets SVGs as flat base geometry; do not bake shadow, glow, bevel, or refraction into source SVG paths",
+      "features": ["refractivity"],
+      "group": {
+        "blend-mode": "normal",
+        "blur-material": 0.5,
+        "lighting": "individual",
+        "refractivity": {
+          "enabled": true,
+          "strength": 0.4,
+          "depth": 0.4
+        },
+        "shadow": {
+          "kind": "neutral",
+          "opacity": 0.4
+        },
+        "translucency": {
+          "enabled": true,
+          "value": 0.5
+        }
+      },
+      "layer": {
+        "blend-mode": "normal",
+        "fill": "automatic"
       }
     },
     "layers": [

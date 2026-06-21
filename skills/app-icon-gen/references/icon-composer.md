@@ -49,6 +49,7 @@ The related app-icon design session emphasizes simpler frontal artwork, bolder s
 - Do not bake Liquid Glass material into `.icon/Assets` SVGs. Imported SVG layers should describe editable shapes; specular highlights, bevel edges, refraction, translucency, blur, and soft shadows should be Icon Composer settings or an explicit PNG fallback.
 - Geometry-polished SVGs are acceptable only when they remain clean base shapes. Smoothing should remove trace noise or uneven arcs; it must not add strokes, opacity layers, gradients, filters, or material helper paths, and it must not alter the mark's identity-defining negative space or terminals.
 - Do not write shadow, glass, translucency, bevel, or specular Icon Composer settings by default. These settings can create visible extra outlines or duplicate-looking layers; include them only when the spec or user explicitly asks for that material behavior.
+- When the user asks for a Liquid Glass rendered product, or a template has an explicit Composer material preset, keep the source SVG flat and put material in `icon.json` group/layer settings. Locally observed Icon Composer 2.0 output uses group fields such as `blur-material`, `refractivity`, `translucency`, and `shadow`, plus layer fields such as `fill` and `blend-mode`.
 - Preview-only layers may simulate rendered material for local review, but they must set `composer.include: false` and must not appear in `.icon/Assets` or `icon.json.groups[].layers`.
 - For complex visual backgrounds, include a background SVG or PNG as the bottom imported layer.
 - Do not use one full rendered icon PNG as the only imported layer. That bypasses Icon Composer composition and blocks useful background, material, and appearance-mode adjustments. Keep full rendered images as local evidence, not as the whole `.icon` bundle.
@@ -164,13 +165,54 @@ features
 fill
 groups[].layers[].image-name
 groups[].layers[].position
+groups[].layers[].blend-mode
+groups[].layers[].fill
 groups[].layers[].glass
+groups[].blend-mode
+groups[].blur-material
 groups[].lighting
 groups[].refractivity
 groups[].shadow
+groups[].translucency
 groups[].specular-specializations
 groups[].translucency-specializations
 supported-platforms
 ```
+
+Locally observed Icon Composer 2.0 saved this useful group-level Liquid Glass preset for a blue continuous-loop icon:
+
+```json
+{
+  "features": ["refractivity"],
+  "groups": [
+    {
+      "blend-mode": "normal",
+      "blur-material": 0.5,
+      "lighting": "individual",
+      "refractivity": {
+        "enabled": true,
+        "strength": 0.4,
+        "depth": 0.4
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.4
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.5
+      },
+      "layers": [
+        {
+          "blend-mode": "normal",
+          "fill": "automatic"
+        }
+      ]
+    }
+  ]
+}
+```
+
+This preset should stay in `icon.json`, not in imported SVG geometry. It produces a stronger rendered gradient/refraction/shadow response in `ictool` exports while keeping the source foreground as one clean editable SVG.
 
 When uncertain, prefer conservative `icon.json` output plus editable SVG assets and let the user fine-tune in Icon Composer.

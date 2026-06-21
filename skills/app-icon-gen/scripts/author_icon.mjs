@@ -475,6 +475,8 @@ function normalizeLayer(rawLayer, index, canvas, baseDir) {
       reason: composer.reason ?? (format === "png" ? "PNG import preserves visual fidelity for this layer" : "simple editable vector layer"),
       position: composer.position ?? { scale: 1, "translation-in-points": [0, 0] },
       glass: Boolean(composer.glass),
+      fill: composer.fill,
+      "blend-mode": composer["blend-mode"] ?? composer.blend_mode,
       ...(backgroundImportRole(rawLayer) ? { background_role: backgroundImportRole(rawLayer) } : {}),
     },
     pngFallbackEvidence,
@@ -798,13 +800,15 @@ async function writeCompositeOutputs(outDir, spec, layout) {
 function iconJson(spec, decisions) {
   const group = spec.composer.group ?? {};
   const jsonDecisions = iconComposerJsonDecisions(decisions);
+  const hasModernTranslucency = group.translucency != null;
   return {
     "color-space-for-untagged-svg-colors": spec.composer.color_space ?? "display-p3",
     features: spec.composer.features ?? ["refractivity", "specular-location"],
     fill: spec.fill,
     groups: [
       {
-        "blend-mode": "normal",
+        "blend-mode": group["blend-mode"] ?? group.blend_mode ?? "normal",
+        ...(group["blur-material"] != null ? { "blur-material": group["blur-material"] } : {}),
         hidden: false,
         layers: jsonDecisions.map((decision) => {
           const entry = {
@@ -812,6 +816,12 @@ function iconJson(spec, decisions) {
             name: decision.layer.name,
             position: decision.layer.composer.position,
           };
+          if (decision.layer.composer["blend-mode"] != null) {
+            entry["blend-mode"] = decision.layer.composer["blend-mode"];
+          }
+          if (decision.layer.composer.fill != null) {
+            entry.fill = decision.layer.composer.fill;
+          }
           if (decision.layer.composer.glass) {
             entry.glass = true;
           }
@@ -820,8 +830,12 @@ function iconJson(spec, decisions) {
         lighting: group.lighting ?? "individual",
         name: safeName(spec.name),
         position: group.position ?? { scale: 1, "translation-in-points": [0, 0] },
+        ...(group.refractivity != null ? { refractivity: group.refractivity } : {}),
         ...(group.shadow != null ? { shadow: group.shadow } : {}),
-        "translucency-specializations": group["translucency-specializations"] ?? [{ value: { enabled: false, value: 0 } }],
+        ...(group.translucency != null ? { translucency: group.translucency } : {}),
+        ...(group["translucency-specializations"] != null || !hasModernTranslucency
+          ? { "translucency-specializations": group["translucency-specializations"] ?? [{ value: { enabled: false, value: 0 } }] }
+          : {}),
       },
     ],
     "supported-platforms": spec.composer.supported_platforms ?? { circles: ["watchOS"], squares: "shared" },
@@ -872,7 +886,8 @@ async function main() {
   }
 
   const outputs = await writeCompositeOutputs(outDir, spec, layout);
-  await writeFile(resolve(bundleDir, "icon.json"), `${JSON.stringify(iconJson(spec, decisions), null, 2)}\n`, "utf8");
+  const iconComposerJson = iconJson(spec, decisions);
+  await writeFile(resolve(bundleDir, "icon.json"), `${JSON.stringify(iconComposerJson, null, 2)}\n`, "utf8");
   const appleExports = await writeAppleExports(outDir, bundleDir);
 
   const formatSet = new Set(decisions.map((decision) => decision.layer.composer.format));
@@ -895,6 +910,8 @@ async function main() {
     apple_exports: appleExports,
     icon_composer_asset_format: formatSet.size === 1 ? [...formatSet][0] : "mixed",
     icon_composer_assets: decisions.map((decision) => `${spec.name}.icon/Assets/${decision.assetName}`),
+    icon_composer_features: iconComposerJson.features,
+    icon_composer_group_settings: iconComposerJson.groups[0],
     icon_composer_json_layer_order: "front-to-back",
     icon_composer_json_assets: jsonDecisions.map((decision) => `${spec.name}.icon/Assets/${decision.assetName}`),
     preview_background_layers: spec.layers
@@ -917,6 +934,8 @@ async function main() {
             ? "imported as raster; source SVG retained"
             : "imported as raster; source PNG fallback evidence retained",
       text_handling: decision.layer.textHandling,
+      ...(decision.layer.composer["blend-mode"] ? { blend_mode: decision.layer.composer["blend-mode"] } : {}),
+      ...(decision.layer.composer.fill ? { fill: decision.layer.composer.fill } : {}),
       ...(decision.layer.textRendering ? { text_rendering: decision.layer.textRendering } : {}),
       ...(decision.layer.composer.background_role ? { background_role: decision.layer.composer.background_role } : {}),
       ...(decision.layer.pngFallbackEvidence ? { png_fallback_evidence: decision.layer.pngFallbackEvidence } : {}),
