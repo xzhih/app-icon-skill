@@ -42,6 +42,18 @@ This writes `reference-side-by-side.png`, `reference-overlay.png`, `reference-di
 
 Reference comparison uses `style-report.json.preview_png`. It intentionally compares the rounded review output, not the unrounded source canvas.
 
+Evidence order:
+
+1. Use `reference-side-by-side.png` only to form the first whole-icon hypothesis.
+2. Use `reference-overlay.png` before changing position, scale, contour, negative space, or layer alignment.
+3. Use `reference-diff.png` before changing color, background, glow, shadow, antialiasing, or material treatment.
+4. Use `local_samples`, `local_sample_gate`, and `tile_heatmap` to localize a suspected issue after overlay/diff inspection.
+5. Use `shape-facts` or temporary bbox/centroid/scanline checks when overlay review is ambiguous for smooth marks, mascots, ribbons, loops, or repeated panels.
+6. Use `geometry-audit` after SVG repair to reject path noise, not to approve visual likeness by itself.
+7. Use isolated asset inspection and `png_layer_hygiene` before accepting any PNG fallback.
+
+Do not skip to a PNG fallback, color tweak, or broad repositioning from side-by-side plus mean delta alone. Every repair should name which evidence image/report showed the problem and what hypothesis the spec change is testing.
+
 Interpretation:
 
 - `reference-side-by-side.png`: primary whole-icon check, with the reference on the left and the generated preview on the right. Use it first to see overall likeness, scale, mass, and obvious style drift.
@@ -52,6 +64,7 @@ Interpretation:
 - `package-verification.json.warnings`: inspection triggers, especially hard opaque foreground PNG fallbacks with no semi-transparent edge pixels.
 - `package-verification.json.reference_comparison.mean_absolute_rgb_delta`: useful trend metric during iteration and a hard completion gate for reproduction work, not a reason to damage layer semantics.
 - `package-verification.json.reference_comparison.diagnostics`: global pixel percentiles, threshold counts, alpha deltas, high-delta region, and 8x8 tile hotspots for repair guidance, not a pass/fail gate.
+- `package-verification.json.reference_comparison.visual_delta_gate`: hard guard for broad high-intensity diff residuals. It catches obvious contour, silhouette, or local shape drift that can pass global mean and fixed local samples because the background dominates the canvas.
 - `package-verification.json.reference_comparison.local_samples`: 3x3 local window diagnostics for repair guidance.
 - `package-verification.json.reference_comparison.local_sample_gate`: hard guard for severe 3x3 sample mismatches that indicate position, scale, or shape drift hidden by the full-image mean.
 - `shape-facts.json`: optional read-only structure diagnostics for same-canvas reference/candidate PNGs. It reports component count, edge-touching artifacts, large holes/cutouts, bbox/centroid, scanline interval drift, and a short `comparison.summary`. Use it to reject or localize shape repairs, not to approve completion.
@@ -82,7 +95,13 @@ For rendered Icon Composer/platform references, stop chasing `<10` when all of t
 
 At that point, classify the package with a looser semantic target such as `--max-mean-delta 15`, keep `completion_status` as `review_required` unless acceptance evidence exists, and record the strict-pixel miss as a material handoff instead of continuing the loop.
 
-For strict reference reproduction, iterate until mean delta is `< 10` and `local_sample_gate.status` is `"ok"`, then inspect the side-by-side image, overlay, diff, diagnostics, and local samples before claiming visual closeness. Fix geometry/proportion drift first, then color/background, then shadow/glow/material differences. Do not chase material deltas by baking Liquid Glass highlights, bevels, blur, or shadows into `.icon/Assets` SVGs; keep source SVGs semantic or deliberately switch only the affected layer to PNG when SVG cannot preserve the required identity. For loose style exploration without a concrete reference target, reference comparison remains optional and should not become the main success criterion.
+For strict reference reproduction, iterate until mean delta is `< 10`, `visual_delta_gate.status` is `"ok"`, and `local_sample_gate.status` is `"ok"`, then inspect the side-by-side image, overlay, diff, diagnostics, and local samples before claiming visual closeness. Fix geometry/proportion drift first, then color/background, then shadow/glow/material differences. Do not chase material deltas by baking Liquid Glass highlights, bevels, blur, or shadows into `.icon/Assets` SVGs; keep source SVGs semantic or deliberately switch only the affected layer to PNG when SVG cannot preserve the required identity. For loose style exploration without a concrete reference target, reference comparison remains optional and should not become the main success criterion.
+
+If `visual_delta_gate.status` is `"failed"`, treat the package as `needs_repair` for strict reference work. This is stricter than a manual "please review" warning: it means the interior diff contains enough high-intensity residual pixels to represent visible contour/silhouette/shape drift, even if global mean and local samples pass.
+
+Rounded app-mask or frame residuals are handled separately. The visual delta gate scales the outer frame gutter to the canvas size for the hard foreground-shape decision and records `frame_or_rounded_mask_residual_dominated` only when the full-canvas residual is mostly from the app-icon edge and is distributed across multiple outer edges. Treat that as frame/mask normalization evidence, not a foreground repair blocker. If the interior gate fails after the frame gutter is removed, or if the high-delta frame evidence is localized to one edge where the subject touches the canvas, repair the foreground or background geometry as usual.
+
+If a repair makes the mean worse, inspect overlay/diff before undoing or changing route. A worse mean can still reveal that the previous hypothesis was wrong, such as mistaking scale drift for horizontal translation or background drift for foreground mismatch. Preserve the lesson in the next spec change rather than oscillating between broad tweaks.
 
 Numeric pass is not enough for repeated rounded geometry. For bars, panes, tiles, stacked plates, or slanted rounded panels, zoom the preview and inspect corners, joins, and repeated sibling shapes after the mean/local gates pass. A kinked corner, doubled curve, tiny notch, or tangent break is a geometry failure even when the reference mean is below target. Repair the semantic path and regenerate instead of adding rim/material helpers or choosing PNG only to hide the defect.
 
@@ -116,7 +135,7 @@ For Icon Composer semantic remakes, a higher mean delta can still be the better 
 
 The reverse is also true: a clean semantic package can pass the strict mean target while still requiring review. If the source is bitmap-only, identity-sensitive, or a platform-rendered final icon, use the pass as evidence that geometry and palette are close, then keep `semantic_review.status` honest. Do not promote `visually-close` to `exact-enough` just because the remaining difference is mostly deferred platform material or because the mean is below `10`.
 
-For a selected `png-fallback` route, completion requires route inspection, not only numeric success. The verifier keeps `png_fallback_selected` in `review_required` until the PNG layer hygiene is clean, the reference target passes when applicable, and `visual-review.json` records an accepted independent or human visual decision. A self-authored main-agent or batch-harness visual pass is evidence to inspect, not acceptance. This makes the raster route explicit without encouraging PNG as the default.
+For a selected `png-fallback` route, completion requires route inspection, not only numeric success. The verifier keeps `png_fallback_selected` in `review_required` until the PNG layer hygiene is clean, the reference target passes when applicable, and `visual-review.json` records an accepted independent or human visual decision. A clean PNG fallback that passes reference gates should be reported as review-required, not as a strict failure. A self-authored main-agent or batch-harness visual pass is evidence to inspect, not acceptance. This makes the raster route explicit without encouraging PNG as the default.
 
 Treat numeric repair as a regression if the mean delta improves but the icon looks worse, loses the user-approved visual direction, or reduces an acceptable editable SVG to an unnecessary raster layer. Compare every repair against the previous best visual candidate, not only against the reference metric.
 
@@ -343,7 +362,7 @@ Check:
 - foreground PNG fallback assets have clean transparent bounds; `package-verification.json.png_layer_hygiene` has no failures, and the agent inspected the PNG layer itself for background residue
 - `package-verification.json.warnings` has been reviewed and any hard-opaque or rectangular-residue PNG fallback warning has been resolved or explicitly accepted
 - selected `png-fallback` routes have an accepted human or independent `visual-review.json` before being treated as complete
-- strict reference-driven work includes `reference-side-by-side.png`, `reference-overlay.png`, `reference-diff.png`, a `reference_comparison.status` of `"compared"`, a passing `max_mean_delta` target, and `local_sample_gate.status: "ok"` when the reference is the same size as the generated icon
+- strict reference-driven work includes `reference-side-by-side.png`, `reference-overlay.png`, `reference-diff.png`, a `reference_comparison.status` of `"compared"`, a passing `max_mean_delta` target, `visual_delta_gate.status: "ok"`, and `local_sample_gate.status: "ok"` when the reference is the same size as the generated icon
 - smooth symbolic SVGs have been inspected for hand-drawn appearance, inconsistent curve rhythm, width drift, terminal drift, and wrong negative-space structure; a clean `geometry-audit` is not sufficient
 - accepted Icon Composer semantic remakes explicitly record the strict pixel target as deferred/accepted, preserve the user-approved SVG/PNG route, and do not promote a lower-delta repair that looks worse
 - brand/text/symbol reproduction includes `style-report.json.semantic_review` with an honest fidelity status; do not call an approximation exact just because the numeric gates pass

@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "author-icon": "node author_icon.mjs",
+    "clean-sticker-matte": "node clean_sticker_matte.mjs",
     "geometry-audit": "node geometry_audit.mjs",
     "normalize-reference": "node normalize_reference.mjs",
     "polish-svg-candidates": "node polish_svg_candidates.mjs",

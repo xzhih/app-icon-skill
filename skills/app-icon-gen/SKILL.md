@@ -52,7 +52,7 @@ The visible delivery root must stay limited to `.svg`, `.png`, `.preview.svg`, `
 4. Write or update `<delivery>/tmp/work/spec.json`; keep layers in bottom-to-top visual order. If source evidence exists, copy the selected source or concept to `<delivery>/<delivery-name>.origin.png` or `<delivery>/<delivery-name>.origin.svg`.
 5. Generate directly into the delivery directory. On macOS, if Icon Composer.app's `ictool` exists under `/Applications/Icon Composer*.app` or `/Applications/Xcode*.app/Contents/Applications/Icon Composer.app`, `author-icon` also writes 1024px rendered PNG products under `apple/`.
 6. Run `verify`; add `--reference` when a reference image exists. Normalize the reference first only when its canvas/size/mask differs from the preview canvas.
-7. Inspect generated preview/app assets, `.icon/Assets`, `icon.json`, reports, and any reference side-by-side/overlay/diff before completing.
+7. Inspect generated preview/app assets, `.icon/Assets`, `icon.json`, reports, and the applicable verification evidence ladder before completing or changing route.
 8. If verification or inspection fails, repair the spec, regenerate, and verify again.
 
 Run commands from the skill directory, or use an absolute `--prefix` to `scripts/`. Node package metadata lives in `scripts/package.json`; do not run `npm install` at the skill root.
@@ -80,6 +80,21 @@ npm --prefix scripts run verify -- \
 
 Use absolute paths for script inputs and outputs.
 
+## Verification Evidence Ladder
+
+Do not repair or switch routes from side-by-side and mean delta alone. Choose evidence by failure type and use it before changing the spec:
+
+- Whole-icon likeness: inspect `reference-side-by-side.png` first for overall style, scale, mass, and obvious drift.
+- Geometry, placement, proportion, and layer alignment: inspect `reference-overlay.png` before deciding a foreground is shifted, too small/large, or the wrong shape.
+- Color, background, glow, shadow, antialiasing, and material drift: inspect `reference-diff.png` and the verifier diagnostics before changing fills or adding/removing material.
+- Rounded app-mask/frame drift: treat `frame_or_rounded_mask_residual_dominated` as frame normalization evidence rather than foreground shape failure; inspect the interior diff before repairing the mark.
+- Severe local mismatch: read `local_sample_gate`, `local_samples`, and `tile_heatmap`; translate hotspots into a concrete repair hypothesis instead of treating them as another score.
+- Smooth symbolic marks, mascots, loops, ribbons, and brand-like contours: use overlay/diff plus bbox/centroid or `shape-facts` when the visual error is ambiguous.
+- Simple SVG primitives: run `geometry-audit` on the affected layer after repair; a numeric pass does not excuse wobbly curves, bad tangents, or path noise.
+- PNG fallback: inspect the isolated PNG asset and `png_layer_hygiene`; reference mean success is not enough.
+
+Repair order for reference-driven work: geometry/placement first, then scale/proportion, then color/background, then renderer/material differences. Only choose PNG fallback after the relevant SVG route has failed with evidence from overlay/diff/local diagnostics or isolated asset inspection.
+
 ## Reference Routing
 
 - `references/source-requirements.md`: provenance, identity risk, source classification, background route, and PNG fallback risk.
@@ -106,9 +121,9 @@ Complete only when all applicable checks are true:
 - `apple/` exports, when present, are generated products rather than `verify` gates.
 - `.icon/Assets` contain clean source assets, not a single full rendered app icon unless the accepted route is a documented PNG fallback.
 - `svg_material_warnings` and `png_layer_hygiene` are empty or explicitly accepted with evidence.
-- For reference matching, side-by-side, overlay, and diff were generated and inspected; mean delta and `local_sample_gate` either pass the route target or the accepted semantic tradeoff is recorded.
+- For reference matching, side-by-side, overlay, and diff were generated and inspected; overlay/diff/local diagnostics were used to justify any repair or route change; mean delta, `visual_delta_gate`, and `local_sample_gate` either pass the route target or the accepted semantic tradeoff is recorded.
 - No simple background is duplicated into `.icon/Assets`; no preview-only rim, glow, bevel, shadow, highlight, border, or mask artifact is imported as source material.
 
 Do not widen completion into Icon Composer import, app integration, publication, or platform-specific final rendering unless the user explicitly asks for that.
 
-Final response must include the delivery path, source evidence file when applicable, `.icon` asset formats, `completion_status`, reference mean delta when available, local sample gate when available, `svg_material_warnings`, `png_layer_hygiene`, and whether side-by-side/overlay/diff/assets were inspected.
+Final response must include the delivery path, source evidence file when applicable, `.icon` asset formats, `completion_status`, reference mean delta when available, visual delta gate and local sample gate when available, `svg_material_warnings`, `png_layer_hygiene`, and whether side-by-side/overlay/diff/assets were inspected.

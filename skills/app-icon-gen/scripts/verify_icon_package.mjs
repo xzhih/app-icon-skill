@@ -21,6 +21,12 @@ const LOCAL_SAMPLE_RADIUS = 4;
 const DIAGNOSTIC_TILE_COLUMNS = 8;
 const DIAGNOSTIC_TILE_ROWS = 8;
 const HIGH_DELTA_THRESHOLD = 25;
+const VISUAL_DELTA_GATE_PCT_GT_25 = 1.5;
+const VISUAL_DELTA_GATE_PCT_GT_50 = 1.0;
+const VISUAL_DELTA_GATE_MIN_HIGH_DELTA_PIXELS = 10000;
+const VISUAL_DELTA_GATE_FRAME_GUTTER_RATIO = 80 / DEFAULT_CANVAS;
+const VISUAL_DELTA_GATE_FRAME_DOMINATED_SHARE = 60;
+const VISUAL_DELTA_GATE_FRAME_MIN_EDGES = 3;
 const PNG_LAYER_EDGE_GUTTER = 8;
 const LOCAL_SAMPLE_GATE_MEAN_DELTA = 96;
 const LOCAL_SAMPLE_GATE_P95_DELTA = 220;
@@ -426,6 +432,9 @@ function referencePixelStatus(referenceComparison, semanticReview) {
   if (referenceComparison.status !== "compared") {
     return referenceComparison.status;
   }
+  if (referenceComparison.visual_delta_gate?.status === "failed" && !isAcceptedApproximation(semanticReview)) {
+    return "failed_visual_delta";
+  }
   if (referenceComparison.max_mean_delta != null && referenceComparison.mean_absolute_rgb_delta > referenceComparison.max_mean_delta) {
     if (isAcceptedApproximation(semanticReview)) {
       return "accepted_mean_delta";
@@ -760,6 +769,65 @@ function pct(count, total) {
   return total > 0 ? rounded((count / total) * 100, 4) : 0;
 }
 
+function scaledVisualDeltaMinPixels(width, height) {
+  const scale = (width * height) / (DEFAULT_CANVAS * DEFAULT_CANVAS);
+  return Math.max(1, Math.round(VISUAL_DELTA_GATE_MIN_HIGH_DELTA_PIXELS * scale));
+}
+
+function scaledFrameGutter(width, height) {
+  return Math.max(1, Math.round(Math.min(width, height) * VISUAL_DELTA_GATE_FRAME_GUTTER_RATIO));
+}
+
+function createVisualDeltaRegionTracker() {
+  return {
+    pixels: 0,
+    total: 0,
+    gt_10: 0,
+    gt_25: 0,
+    gt_50: 0,
+    highDeltaBounds: createBoundsTracker(),
+  };
+}
+
+function addVisualDeltaRegionPoint(region, x, y, pixelMean) {
+  region.pixels += 1;
+  region.total += pixelMean;
+  if (pixelMean > 10) {
+    region.gt_10 += 1;
+  }
+  if (pixelMean > 25) {
+    region.gt_25 += 1;
+    addBoundsPoint(region.highDeltaBounds, x, y);
+  }
+  if (pixelMean > 50) {
+    region.gt_50 += 1;
+  }
+}
+
+function summarizeVisualDeltaRegion(region) {
+  return {
+    pixel_count: region.pixels,
+    mean_absolute_rgb_delta: region.pixels > 0 ? rounded(region.total / region.pixels) : 0,
+    pct_pixels_mean_rgb_gt_10: pct(region.gt_10, region.pixels),
+    pct_pixels_mean_rgb_gt_25: pct(region.gt_25, region.pixels),
+    pct_pixels_mean_rgb_gt_50: pct(region.gt_50, region.pixels),
+    high_delta_pixels: region.gt_25,
+    high_delta_region: finishBounds(region.highDeltaBounds),
+  };
+}
+
+function summarizeFrameEdges(edgeCounts, minHighDeltaPixelsPerEdge) {
+  const edges = Object.entries(edgeCounts)
+    .filter(([, count]) => count >= minHighDeltaPixelsPerEdge)
+    .map(([edge]) => edge);
+  return {
+    min_high_delta_pixels_per_edge: minHighDeltaPixelsPerEdge,
+    high_delta_pixels_by_edge: edgeCounts,
+    edges_with_enough_high_delta: edges,
+    count: edges.length,
+  };
+}
+
 function requiredReportString(report, field, failures) {
   const value = report[field];
   if (typeof value === "string" && value.trim() !== "") {
@@ -964,6 +1032,71 @@ function evaluateLocalSampleGate(localSamples) {
   };
 }
 
+function visualDeltaThresholdExceeded(measured, minHighDeltaPixels) {
+  return (
+    measured.pct_pixels_mean_rgb_gt_25 >= VISUAL_DELTA_GATE_PCT_GT_25 &&
+    measured.pct_pixels_mean_rgb_gt_50 >= VISUAL_DELTA_GATE_PCT_GT_50 &&
+    measured.high_delta_pixels >= minHighDeltaPixels
+  );
+}
+
+function evaluateVisualDeltaGate(pixelDelta, frameDelta) {
+  const highDeltaCount = pixelDelta.high_delta_region?.count ?? 0;
+  const frameHighDeltaCount = frameDelta?.frame?.high_delta_pixels ?? 0;
+  const frameHighDeltaShare = highDeltaCount > 0 ? rounded((frameHighDeltaCount / highDeltaCount) * 100, 4) : 0;
+  const interiorMeasured = frameDelta?.interior ?? null;
+  const minHighDeltaPixels = frameDelta?.min_high_delta_pixels ?? VISUAL_DELTA_GATE_MIN_HIGH_DELTA_PIXELS;
+  const frameEdgeCount = frameDelta?.frame_edges?.count ?? 0;
+  const severeContourResidual =
+    interiorMeasured != null ? visualDeltaThresholdExceeded(interiorMeasured, minHighDeltaPixels) : visualDeltaThresholdExceeded({
+      pct_pixels_mean_rgb_gt_25: pixelDelta.pct_pixels_mean_rgb_gt_25,
+      pct_pixels_mean_rgb_gt_50: pixelDelta.pct_pixels_mean_rgb_gt_50,
+      high_delta_pixels: highDeltaCount,
+    }, minHighDeltaPixels);
+  const frameDominatedResidual =
+    visualDeltaThresholdExceeded({
+      pct_pixels_mean_rgb_gt_25: pixelDelta.pct_pixels_mean_rgb_gt_25,
+      pct_pixels_mean_rgb_gt_50: pixelDelta.pct_pixels_mean_rgb_gt_50,
+      high_delta_pixels: highDeltaCount,
+    }, minHighDeltaPixels) &&
+    !severeContourResidual &&
+    frameHighDeltaShare >= VISUAL_DELTA_GATE_FRAME_DOMINATED_SHARE &&
+    frameEdgeCount >= VISUAL_DELTA_GATE_FRAME_MIN_EDGES;
+  const failures = [];
+  if (severeContourResidual) {
+    failures.push("severe_contour_or_silhouette_residual");
+  }
+  return {
+    status: failures.length > 0 ? "failed" : "ok",
+    thresholds: {
+      pct_pixels_mean_rgb_gt_25: VISUAL_DELTA_GATE_PCT_GT_25,
+      pct_pixels_mean_rgb_gt_50: VISUAL_DELTA_GATE_PCT_GT_50,
+      min_high_delta_pixels: minHighDeltaPixels,
+      frame_gutter_ratio: VISUAL_DELTA_GATE_FRAME_GUTTER_RATIO,
+      frame_gutter_px: frameDelta?.gutter_px ?? null,
+      frame_dominated_share_pct: VISUAL_DELTA_GATE_FRAME_DOMINATED_SHARE,
+      frame_min_edges: VISUAL_DELTA_GATE_FRAME_MIN_EDGES,
+      rule: "all_thresholds_must_be_met",
+    },
+    measured: {
+      pct_pixels_mean_rgb_gt_25: pixelDelta.pct_pixels_mean_rgb_gt_25,
+      pct_pixels_mean_rgb_gt_50: pixelDelta.pct_pixels_mean_rgb_gt_50,
+      high_delta_pixels: highDeltaCount,
+      high_delta_region: pixelDelta.high_delta_region,
+      frame_high_delta_share_pct: frameHighDeltaShare,
+      frame_delta: frameDelta,
+    },
+    failures,
+    review_flags: frameDominatedResidual ? ["frame_or_rounded_mask_residual_dominated"] : [],
+    interpretation:
+      failures.length > 0
+        ? "Diff has enough interior high-intensity residual pixels to indicate visible contour, silhouette, or major local shape drift even when global mean and fixed local samples pass."
+        : frameDominatedResidual
+          ? "Full-canvas diff exceeded the broad residual threshold, but the excess is dominated by the outer rounded app-mask/frame region; inspect the frame separately and do not treat it as foreground shape drift."
+          : "No broad high-intensity diff residual exceeded the visual delta gate.",
+  };
+}
+
 async function compareReference(outDir, reportsDir, iconPng, referencePath, maxMeanDelta, failures, warnings, options = {}) {
   const enforceMeanDelta = options.enforceMeanDelta ?? true;
   const reference = readPng(await readFile(referencePath), "reference", failures);
@@ -996,6 +1129,12 @@ async function compareReference(outDir, reportsDir, iconPng, referencePath, maxM
   const alphaDeltas = [];
   const thresholdCounts = { gt_10: 0, gt_25: 0, gt_50: 0 };
   const highDeltaBounds = createBoundsTracker();
+  const frameRegion = createVisualDeltaRegionTracker();
+  const interiorRegion = createVisualDeltaRegionTracker();
+  const frameGutterPx = scaledFrameGutter(iconPng.width, iconPng.height);
+  const minHighDeltaPixels = scaledVisualDeltaMinPixels(iconPng.width, iconPng.height);
+  const minFrameEdgeHighDeltaPixels = Math.max(1, Math.round(frameGutterPx * 0.75));
+  const frameEdgeHighDeltaCounts = { top: 0, right: 0, bottom: 0, left: 0 };
   const tiles = createTileBuckets(iconPng.width, iconPng.height);
   for (let offset = 0; offset < iconPng.data.length; offset += 4) {
     const dr = Math.abs(iconPng.data[offset] - reference.data[offset]);
@@ -1006,6 +1145,11 @@ async function compareReference(outDir, reportsDir, iconPng, referencePath, maxM
     const pixelIndex = offset / 4;
     const x = pixelIndex % iconPng.width;
     const y = Math.floor(pixelIndex / iconPng.width);
+    const inLeftFrame = x < frameGutterPx;
+    const inTopFrame = y < frameGutterPx;
+    const inRightFrame = x >= iconPng.width - frameGutterPx;
+    const inBottomFrame = y >= iconPng.height - frameGutterPx;
+    const inFrameGutter = inLeftFrame || inTopFrame || inRightFrame || inBottomFrame;
     const tileColumn = Math.min(DIAGNOSTIC_TILE_COLUMNS - 1, Math.floor((x * DIAGNOSTIC_TILE_COLUMNS) / iconPng.width));
     const tileRow = Math.min(DIAGNOSTIC_TILE_ROWS - 1, Math.floor((y * DIAGNOSTIC_TILE_ROWS) / iconPng.height));
     tiles[tileRow * DIAGNOSTIC_TILE_COLUMNS + tileColumn].values.push(pixelMean);
@@ -1024,6 +1168,25 @@ async function compareReference(outDir, reportsDir, iconPng, referencePath, maxM
     }
     if (pixelMean > 50) {
       thresholdCounts.gt_50 += 1;
+    }
+    if (inFrameGutter) {
+      addVisualDeltaRegionPoint(frameRegion, x, y, pixelMean);
+      if (pixelMean > HIGH_DELTA_THRESHOLD) {
+        if (inTopFrame) {
+          frameEdgeHighDeltaCounts.top += 1;
+        }
+        if (inRightFrame) {
+          frameEdgeHighDeltaCounts.right += 1;
+        }
+        if (inBottomFrame) {
+          frameEdgeHighDeltaCounts.bottom += 1;
+        }
+        if (inLeftFrame) {
+          frameEdgeHighDeltaCounts.left += 1;
+        }
+      }
+    } else {
+      addVisualDeltaRegionPoint(interiorRegion, x, y, pixelMean);
     }
 
     diff.data[offset] = dr;
@@ -1064,6 +1227,31 @@ async function compareReference(outDir, reportsDir, iconPng, referencePath, maxM
     failures.push(`reference mean delta ${meanAbsoluteRgbDelta} exceeds target ${maxMeanDelta}`);
   }
 
+  const pixelDeltaDiagnostics = {
+    p95_mean_rgb_delta: rounded(percentile(pixelMeanDeltas, 0.95)),
+    p99_mean_rgb_delta: rounded(percentile(pixelMeanDeltas, 0.99)),
+    max_pixel_mean_rgb_delta: rounded(pixelMeanDeltas[pixelMeanDeltas.length - 1] ?? 0),
+    pct_pixels_mean_rgb_gt_10: pct(thresholdCounts.gt_10, totalPixels),
+    pct_pixels_mean_rgb_gt_25: pct(thresholdCounts.gt_25, totalPixels),
+    pct_pixels_mean_rgb_gt_50: pct(thresholdCounts.gt_50, totalPixels),
+    high_delta_threshold: HIGH_DELTA_THRESHOLD,
+    high_delta_region: finishBounds(highDeltaBounds),
+  };
+  const frameDeltaDiagnostics = {
+    gutter_px: frameGutterPx,
+    gutter_ratio: VISUAL_DELTA_GATE_FRAME_GUTTER_RATIO,
+    min_high_delta_pixels: minHighDeltaPixels,
+    frame: summarizeVisualDeltaRegion(frameRegion),
+    interior: summarizeVisualDeltaRegion(interiorRegion),
+    frame_edges: summarizeFrameEdges(frameEdgeHighDeltaCounts, minFrameEdgeHighDeltaPixels),
+  };
+  const visualDeltaGate = evaluateVisualDeltaGate(pixelDeltaDiagnostics, frameDeltaDiagnostics);
+  if (maxMeanDelta != null && visualDeltaGate.status === "failed") {
+    failures.push(
+      `visual delta gate failed: ${visualDeltaGate.failures.join(", ")}; inspect reference-diff.png and reference-overlay.png before claiming completion`,
+    );
+  }
+
   const localSamples = buildLocalSamples(iconPng, reference);
   const localSampleGate = evaluateLocalSampleGate(localSamples);
   if (maxMeanDelta != null && localSampleGate.status === "failed") {
@@ -1085,20 +1273,13 @@ async function compareReference(outDir, reportsDir, iconPng, referencePath, maxM
     diff_png: outputRelativePath(outDir, diffPath),
     overlay_png: outputRelativePath(outDir, overlayPath),
     side_by_side_png: outputRelativePath(outDir, sideBySidePath),
+    visual_delta_gate: visualDeltaGate,
     diagnostics: {
       diagnostic_only: true,
       not_a_gate: true,
-      interpretation: "Use these metrics to locate repair regions after inspecting side-by-side and overlay/diff; the pass/fail gate remains mean_absolute_rgb_delta plus visual review.",
-      pixel_delta: {
-        p95_mean_rgb_delta: rounded(percentile(pixelMeanDeltas, 0.95)),
-        p99_mean_rgb_delta: rounded(percentile(pixelMeanDeltas, 0.99)),
-        max_pixel_mean_rgb_delta: rounded(pixelMeanDeltas[pixelMeanDeltas.length - 1] ?? 0),
-        pct_pixels_mean_rgb_gt_10: pct(thresholdCounts.gt_10, totalPixels),
-        pct_pixels_mean_rgb_gt_25: pct(thresholdCounts.gt_25, totalPixels),
-        pct_pixels_mean_rgb_gt_50: pct(thresholdCounts.gt_50, totalPixels),
-        high_delta_threshold: HIGH_DELTA_THRESHOLD,
-        high_delta_region: finishBounds(highDeltaBounds),
-      },
+      interpretation: "Use these metrics to locate repair regions after inspecting side-by-side and overlay/diff; hard gates are mean_absolute_rgb_delta, visual_delta_gate, local_sample_gate, and visual review.",
+      pixel_delta: pixelDeltaDiagnostics,
+      frame_delta: frameDeltaDiagnostics,
       alpha_delta: {
         mean_absolute_alpha_delta: rounded(alphaTotal / totalPixels),
         p95_alpha_delta: rounded(percentile(alphaDeltas, 0.95)),

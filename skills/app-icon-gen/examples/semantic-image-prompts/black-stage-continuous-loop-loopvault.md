@@ -16,15 +16,16 @@ For vivid blue or similarly saturated stages, the preferred rendered product is 
 ## Style Family Template
 
 ```text
-Apple app icon for {app_name}, {category or job-to-be-done}.
+Square source artwork for an Apple app icon for {app_name}, {category or job-to-be-done}.
 Seed: {fresh random integer}.
 Style: high-contrast app icon stage with one thick pure-white rounded connected glyph; the stage can be premium black or a vivid single-hue app color.
-Subject: one app-specific thick connected glyph based on {paired bracket glyph / mirrored handle glyph / single-piece double-counter connector / soft capsule bridge glyph / route connector / app-specific monoline slab mark}; use large rounded corners, broad slab-like strokes, open terminals or offset inner gaps. It must not read as an infinity symbol, two separate chain links, heart, lowercase e, G, C, or copied brand mark.
+Subject: one app-specific thick connected glyph based on {paired bracket glyph / mirrored handle glyph / single-piece double-counter connector / soft capsule bridge glyph / route connector / app-specific monoline slab mark}; use broad slab-like strokes, large smooth turns on the glyph itself, open terminals or offset inner gaps. It must not read as an infinity symbol, two separate chain links, heart, lowercase e, G, C, or copied brand mark.
 Composition: {center / slightly lower-center}, with two substantial masses or passes connected by a controlled bridge; keep the glyph 52-70% of the canvas and the ribbon thickness visually heavy.
 Palette/material: {solid near-black / high-saturation cobalt blue / vivid red / saturated green / hot pink / orange / app-specific solid or same-hue gradient stage}; pure-white or very pale foreground. If the stage is vivid, omit the accent by default so the background carries the color; if an accent is used, it must be small, vivid, and clean, not gray, ochre, amber, or yellowed.
 Layering: any apparent cutout, counter, crossing gap, terminal gap, or inner separation should read as a separate opaque background-colored overlay shape, not a transparent carved hole.
-Quality: premium App Store icon, strong silhouette, clean negative space, readable at small size.
-No text, watermark, infinity symbol, exact brand loop, chain link, heart, readable letter, thin outline, tiny UI detail, shadow, glow, bevel, or extra symbols.
+Canvas: full square 1024x1024 source artwork with the stage extending to every edge; do not draw a rounded-square app mask, outer border, rim, frame, corner crop, or white corner artifacts. Platform rounded corners will be applied later by the packaging/preview pipeline.
+Quality: premium app icon source, strong silhouette, clean negative space, readable at small size.
+No text, watermark, infinity symbol, exact brand loop, chain link, heart, readable letter, thin outline, tiny UI detail, shadow, glow, bevel, outer frame, rounded-square border, or extra symbols.
 ```
 
 ## Variant Axes
@@ -49,14 +50,15 @@ Default route: one continuous semantic SVG path or clean-mask `potrace` retrace.
 ## Example Instantiation (Not A Default)
 
 ```text
-Apple app icon for LiftLink, a workout tracker and gym log.
+Square source artwork for an Apple app icon for LiftLink, a workout tracker and gym log.
 Seed: 628471.
 Style: flat near-black stage with one thick pure-white rounded connected glyph.
 Subject: a paired bracket glyph inspired by workout handles: two upright rounded rectangular masses connected by one controlled central S-bridge, centered, substantial, not an infinity symbol and not a readable letter.
 Palette/material: solid black field, pure-white foreground, no accent.
 Layering: any apparent cutout, counter, crossing gap, terminal gap, or inner separation should read as a separate opaque background-colored overlay shape, not a transparent carved hole.
-Quality: premium App Store icon, strong silhouette, clean negative space, readable at small size.
-No text, watermark, infinity symbol, exact brand loop, chain link, heart, readable letter, thin outline, shadow, glow, bevel, or extra symbols.
+Canvas: full square 1024x1024 source artwork with black field to every edge; no rounded-square app mask, outer border, rim, frame, corner crop, or white corner artifacts.
+Quality: premium app icon source, strong silhouette, clean negative space, readable at small size.
+No text, watermark, infinity symbol, exact brand loop, chain link, heart, readable letter, thin outline, shadow, glow, bevel, outer frame, rounded-square border, or extra symbols.
 ```
 
 ## Example Conversion Contract (Adapt After Selection)

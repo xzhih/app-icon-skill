@@ -22,6 +22,7 @@ All optimizations are candidate steps. A candidate becomes part of the package o
 | Repeated rounded panels, bars, or plates have kinked or doubled corners | Rewrite each real panel as a single semantic path with continuous `C`/`Q` corner transitions | Do not patch only the visible bad corner; apply the same path model to the repeated shape family and rerun verification. |
 | A continuous logo, monogram, ribbon, knot, or letterform was split into patches | Rebuild as one foreground SVG path or compound path | Do not create fake Icon Composer layers when the source has no real layer boundary. |
 | Foreground PNG contains source background, glow, hard matte, crop edge, or glass residue | Redraw as semantic SVG, or rebuild with `prepare-foreground-layer` only when a PNG fallback is justified | A low reference delta is not enough; inspect the isolated PNG layer. |
+| `souvenir-decal-stickers` PNG foreground shows a cool gray-blue halo around otherwise clean sticker paper | `clean-sticker-matte` | Use only for this sticker template or visually equivalent gray-blue-surface decal clusters. It removes exterior shadow/background halos and preserves warm-white sticker paper, flat color, dark ink, and a thin antialias edge. |
 | Dark artwork sits on a light bitmap background | `prepare-bitmap-layer` | The alpha matte must be clean on transparent/checker and neutral backgrounds. |
 | Light/colored foreground sits on dark, saturated, or near-flat rendered background | `prepare-foreground-layer` with the appropriate mode and optional `--region` | Keep only intended foreground components; unrelated glints or background highlights must be removed. |
 | Text in SVG imports triggers Icon Composer warnings | Convert text to paths if faithful, otherwise render that text layer to PNG with font/render metadata | Do not import `<text>` into `.icon/Assets/*.svg`. |
@@ -179,10 +180,22 @@ Use PNG helpers only when a layer is deliberately raster:
 - `prepare-foreground-layer --mode light-on-dark`: light artwork from dark or complex backgrounds.
 - `prepare-foreground-layer --mode light-on-color`: light artwork from saturated colored backgrounds.
 - `prepare-foreground-layer --mode non-background`: colored foreground from a near-flat known background.
+- `clean-sticker-matte`: souvenir decal sticker cluster cleanup after foreground extraction, before writing the PNG into the spec.
 
 Use `--region x,y,w,h` when unrelated highlights or marks are near the target. Use `--keep-components all` only when the source-analysis contract names multiple disconnected components as intentional.
 
 Clean authored PNG layers are valid. Dirty source-cut PNG layers are not. If isolated PNG inspection shows haze, matte, rectangular residue, baked material, or background fragments, redraw as semantic SVG or keep the package in review.
+
+For the `souvenir-decal-stickers` template, generated concepts often contain a soft gray-blue exterior shadow that belongs to the reference background, not the reusable foreground PNG layer. After extracting the sticker cluster, run:
+
+```bash
+npm --prefix /absolute/path/to/skills/app-icon-gen/scripts run clean-sticker-matte -- \
+  --input /absolute/path/to/Icon/tmp/work/foreground-stickers.raw.png \
+  --out /absolute/path/to/Icon/tmp/work/foreground-stickers.png \
+  --preview-on-black /absolute/path/to/Icon/tmp/work/foreground-stickers-on-black.png
+```
+
+Inspect the black preview and isolated PNG before accepting it. The desired result has no gray-blue halo, no rectangular residue, no canvas-edge visibility, and only a small antialias band around warm-white sticker paper. Record the cleanup in `source_analysis.components[].alignment_basis` and in the PNG fallback cleanliness check, then regenerate with `author-icon` and run `verify --reference`.
 
 ## Candidate Acceptance
 

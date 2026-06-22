@@ -57,12 +57,23 @@ Do not let the model reuse these literally when the app suggests better symbols.
 
 ## Template Conversion Flow
 
-Default route: SVG sticker groups when simple; clean PNG cutout fallback is allowed for an accepted sticker group that is too dense to redraw. This is the main template where PNG fallback can be a first-class per-layer option.
+Default route: transparent PNG sticker-cluster foreground over an `icon.json.fill` background when the selected stickers contain dense illustration, black contour marks, tiny abstract label blocks, or baked decal shadows. Use SVG sticker groups only when the selected concept is simple enough to redraw faithfully as separate opaque shapes. This is the main template where PNG import is a first-class route rather than an exceptional fallback.
 
 - Keep the pale gray-blue surface as `icon.json.fill` or one simple background layer; do not trace surface darkening or app-mask edge treatment.
 - For simple stickers, author each sticker as an independent SVG group: warm-white border shape, flat interior color shapes, and black detail/block-label overlays.
-- For dense selected stickers, isolate each sticker or the whole sparse sticker cluster as a transparent PNG layer only after checking clean edges on neutral/checker backgrounds. Do not import the full app icon.
-- Reject readable text, appliance/title artifacts, oversized collages, shadows, sticker texture, dirty matte edges, and merged sticker boundaries.
+- For dense selected stickers, isolate the whole sparse sticker cluster as one transparent PNG layer after checking clean edges on neutral/checker backgrounds. Do not import the full app icon.
+- Before using the PNG layer in the spec, run `clean-sticker-matte` on the extracted sticker cluster to remove cool gray-blue exterior shadow halos while preserving warm-white decal paper, flat colors, black detail marks, and a thin clean antialias edge.
+- For PNG-route `.icon` bundles, keep the sticker PNG layer optically plain: set the layer `glass` value to `false`, keep group translucency disabled, and do not add refractivity, specular-location, blur-material, or translucency specializations.
+- Reject readable text, appliance/title artifacts, oversized collages, dirty matte edges, gray-blue shadow halos, and merged sticker boundaries. Preserve only clean sticker artwork and explicit app-relevant decal shadows that survive isolated PNG review.
+
+Recommended PNG cleanup command:
+
+```bash
+npm --prefix /Users/zero/code/My/app-icon-skill/skills/app-icon-gen/scripts run clean-sticker-matte -- \
+  --input "$delivery/tmp/work/foreground-stickers.raw.png" \
+  --out "$delivery/tmp/work/foreground-stickers.png" \
+  --preview-on-black "$delivery/tmp/work/foreground-stickers-on-black.png"
+```
 
 ## Example Instantiation (Not A Default)
 
@@ -269,8 +280,9 @@ No readable text, watermark, handle, title word, appliance hardware, oversized c
       }
     ],
     "conversion_constraints": {
-      "target_layer_count": "background plus 2-3 sticker groups",
-      "svg_first": true,
+      "target_layer_count": "background fill plus one transparent PNG sticker cluster, or background plus 2-3 SVG sticker groups when simple",
+      "png_route_preferred_for_dense_selected_concepts": true,
+      "svg_first": false,
       "allowed_svg_primitives": ["filled path", "compound path", "polygon", "rounded rectangle", "circle"],
       "forbidden_in_svg_assets": [
         "text",
@@ -285,7 +297,21 @@ No readable text, watermark, handle, title word, appliance hardware, oversized c
         "soft unclear boundary",
         "alpha cutout"
       ],
-      "png_fallback_allowed_only_for": ["strict-fidelity", "sticker too dense after user acceptance"]
+      "png_route_allowed_for": ["strict-fidelity", "sticker too dense after user acceptance", "selected sticker artwork is materially better than SVG approximation"],
+      "png_icon_composer_settings": {
+        "layer_glass": false,
+        "group_translucency": {
+          "enabled": false,
+          "value": 0
+        },
+        "forbid_features": ["refractivity", "specular-location", "blur-material", "translucency-specializations"]
+      },
+      "png_matte_cleanup": {
+        "script": "clean-sticker-matte",
+        "purpose": "remove cool gray-blue exterior shadow halos from extracted sticker-cluster PNGs",
+        "must_preserve": ["warm-white sticker border", "flat interior color", "black detail marks", "thin clean antialias edge"],
+        "must_remove": ["gray-blue shadow halo", "dirty matte edge", "background surface residue"]
+      }
     },
     "image_generation_constraints": {
       "priority": "preserve style grammar and scale while letting content slots change by app",

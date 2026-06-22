@@ -430,6 +430,7 @@ function normalizeLayer(rawLayer, index, canvas, baseDir) {
   const composer = rawLayer.composer ?? {};
   const includeInComposer = composer.include !== false;
   const format = composer.format ?? "svg";
+  const hasExplicitGlass = Object.prototype.hasOwnProperty.call(composer, "glass");
   if (!["svg", "png"].includes(format)) {
     throw new Error(`layer ${rawLayer.name} composer.format must be "svg" or "png"`);
   }
@@ -475,6 +476,7 @@ function normalizeLayer(rawLayer, index, canvas, baseDir) {
       reason: composer.reason ?? (format === "png" ? "PNG import preserves visual fidelity for this layer" : "simple editable vector layer"),
       position: composer.position ?? { scale: 1, "translation-in-points": [0, 0] },
       glass: Boolean(composer.glass),
+      glassExplicit: hasExplicitGlass || format === "png",
       fill: composer.fill,
       "blend-mode": composer["blend-mode"] ?? composer.blend_mode,
       ...(backgroundImportRole(rawLayer) ? { background_role: backgroundImportRole(rawLayer) } : {}),
@@ -800,10 +802,10 @@ async function writeCompositeOutputs(outDir, spec, layout) {
 function iconJson(spec, decisions) {
   const group = spec.composer.group ?? {};
   const jsonDecisions = iconComposerJsonDecisions(decisions);
-  const hasModernTranslucency = group.translucency != null;
-  return {
+  const hasPngLayer = jsonDecisions.some((decision) => decision.layer.composer.format === "png");
+  const groupTranslucency = group.translucency ?? (hasPngLayer ? { enabled: false, value: 0 } : undefined);
+  const icon = {
     "color-space-for-untagged-svg-colors": spec.composer.color_space ?? "display-p3",
-    features: spec.composer.features ?? ["refractivity", "specular-location"],
     fill: spec.fill,
     groups: [
       {
@@ -822,8 +824,8 @@ function iconJson(spec, decisions) {
           if (decision.layer.composer.fill != null) {
             entry.fill = decision.layer.composer.fill;
           }
-          if (decision.layer.composer.glass) {
-            entry.glass = true;
+          if (decision.layer.composer.glassExplicit) {
+            entry.glass = Boolean(decision.layer.composer.glass);
           }
           return entry;
         }),
@@ -832,13 +834,17 @@ function iconJson(spec, decisions) {
         position: group.position ?? { scale: 1, "translation-in-points": [0, 0] },
         ...(group.refractivity != null ? { refractivity: group.refractivity } : {}),
         ...(group.shadow != null ? { shadow: group.shadow } : {}),
-        ...(group.translucency != null ? { translucency: group.translucency } : {}),
-        ...(group["translucency-specializations"] != null || !hasModernTranslucency
-          ? { "translucency-specializations": group["translucency-specializations"] ?? [{ value: { enabled: false, value: 0 } }] }
-          : {}),
+        ...(groupTranslucency != null ? { translucency: groupTranslucency } : {}),
+        ...(group["translucency-specializations"] != null ? { "translucency-specializations": group["translucency-specializations"] } : {}),
       },
     ],
     "supported-platforms": spec.composer.supported_platforms ?? { circles: ["watchOS"], squares: "shared" },
+  };
+  if (Array.isArray(spec.composer.features) && spec.composer.features.length > 0) {
+    icon.features = spec.composer.features;
+  }
+  return {
+    ...icon,
   };
 }
 
