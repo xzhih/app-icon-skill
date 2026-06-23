@@ -100,7 +100,7 @@ Symptoms:
 - source-rendered lighting, bevels, shadows, or glass are copied into imported assets
 - the agent reports success from `reference-overlay.png` and `reference-diff.png` without checking the imported assets in Icon Composer or isolated neutral backgrounds
 
-Action: switch back to `icon-composer-semantic` mode. Use the reference for geometry and palette decisions, not as a trace target. Prefer SVG and simple canvas fills for vector-friendly layers; use PNG for clean flat/linear-gradient raster layers, text, dense brand geometry, embedded raster, renderer artifacts, or an accepted raster fallback.
+Action: switch back to `icon-composer-semantic` mode. Use the reference for geometry and palette decisions, not as a full-icon trace target. Guarded component-level vectorization is still allowed for named, cleanly separable foreground components. Prefer SVG and simple canvas fills for vector-friendly layers; use PNG for clean flat/linear-gradient raster layers, text, dense brand geometry, embedded raster, renderer artifacts, or an accepted raster fallback.
 
 ## PNG Fallback Reason Is Generic
 
@@ -164,7 +164,7 @@ Symptoms:
 - the reference mean improves, but `.icon/Assets` become hard to edit or fail semantic review
 - `source_analysis.components[]` does not map traced paths to real visual components
 
-Action: stop treating vectorization as the default. Use component-level vectorization only for a few real foreground parts that can remain clean SVG layers. For dense or identity-critical sources, switch to owned source vector, semantic redraw, clean per-layer PNG fallback, `needs-source-vector`, or explicit accepted approximation.
+Action: stop treating vectorization as the default. Use component-level vectorization only for a few real foreground parts, or one clean continuous silhouette, that can remain clean SVG layers. For dense or identity-critical sources, switch to owned source vector, semantic redraw, clean per-layer PNG fallback, `needs-source-vector`, or explicit accepted approximation.
 
 ## Public SVG Substitution Hides The Real Task
 

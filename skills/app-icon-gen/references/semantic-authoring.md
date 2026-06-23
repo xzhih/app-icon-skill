@@ -1,6 +1,6 @@
 # Semantic Authoring
 
-Semantic authoring means creating a small set of meaningful SVG layers. It is not a bitmap trace.
+Semantic authoring means creating a small set of meaningful SVG layers. It is not a blind full-bitmap trace; guarded component-level vectorization is allowed when it produces named, clean SVG components.
 
 ## Contents
 
@@ -44,7 +44,7 @@ The `.icon` bundle name should use UpperCamelCase.
 
 Delivery-layout `author-icon` reruns preserve existing `tmp/work/` contents and root `.origin.png`/`.origin.svg` source evidence so repair scratch remains available across spec regeneration. The current spec copy at `tmp/work/spec.json` is overwritten on each rerun.
 
-The script packages an agent-authored spec. It should not call agents, trace pixels, or embed the reference image as `<image>`.
+The script packages an agent-authored spec. `author-icon` should not call agents, trace pixels, or embed the reference image as `<image>`. Any vectorization must happen beforehand under `tmp/work/`, with cleaned paths copied into the spec.
 
 Write spec `layers` in bottom-to-top visual order. Use the first layer for the local background or bottom-most imported asset, and the last layer for the foremost mark. The script keeps this order for source files and local preview/app composites, then writes included layers to Icon Composer `icon.json.groups[].layers` in front-to-back display order. Local Icon Composer/Quick Look evidence shows the first JSON layer renders above later layers, so reversing the JSON order is required for overlapping layers.
 
@@ -72,13 +72,17 @@ Continuous brand contours should remain continuous. For a logo-like "F", knot, m
 
 For smooth identity marks, owned source-vector substitution is a repair path when bitmap tracing produces jagged or pixel-stepped SVG edges. Use it only for user-provided, generated-in-task, project-local, or official-user-approved vectors. Use the rendered icon only as the visual reference for bbox, center, scale, color role, and material; place the clean source SVG/logo path into a single foreground layer with an explicit transform. Keep provenance and transform/alignment basis in the spec. Do not download a public SVG and treat it as the user's generated icon. If no owned vector exists, fall back to semantic redraw, guarded vectorization/polish, clean PNG fallback, `needs-source-vector`, or an explicitly accepted approximation.
 
-Component-level bitmap vectorization is allowed when it preserves layer semantics better than hand-authored guesswork. Use it for supplied/generated/user-owned bitmaps with a few separable foreground parts, such as a colored handset plus a separate speech shape. Segment the actual user/reference bitmap by color, alpha, luminance, or region; trace each meaningful component mask into one clean SVG path or compound path; then author the fill, gradient, and layer order in the JSON spec. Do not import the mask PNG, the full rendered icon, or a downloaded public SVG as the deliverable source.
+Component-level bitmap vectorization is allowed when it preserves layer semantics better than hand-authored guesswork. Use it for supplied/generated/user-owned bitmaps with a few separable foreground parts, such as a colored handset plus a separate speech shape, or for one clean continuous foreground silhouette whose hand-authored contour keeps drifting. Segment the actual user/reference bitmap by color, alpha, luminance, or region; trace each meaningful component mask into one clean SVG path or compound path; then author the fill, gradient, and layer order in the JSON spec. Do not import the mask PNG, the full rendered icon, or a downloaded public SVG as the deliverable source.
 
-For simple, explicit components, use trace as measurement evidence rather than final geometry. If a segmented component is clearly a circle, dot, rounded square, rounded rectangle, capsule, pill, basic polygon, or simple pane, read its bbox, centroid, radius/corner intent, and color from the trace or mask, then redraw it as a spec-authored SVG primitive/path with smooth `C`/`Q` curves. Do this when the trace produces pixel-stepped edges, tiny wiggles, uneven corner tangents, or unnecessary commands. Keep the measured bounds and visual role in `source_analysis.components[].spec_constraints`, regenerate with `author-icon`, and rerun `geometry-audit` plus `verify`.
+Treat component-level vectorization as the required bridge between failed hand-authoring and PNG fallback for clean silhouettes. When a hand-authored SVG is visually close but fails `visual_delta_gate` because the contour, shoulder, lobe, notch, counter, or silhouette rhythm is off, and the reference foreground can be separated cleanly, build a traced SVG candidate from the normalized reference or prepared foreground mask before selecting PNG. A passing traced SVG with clean geometry is preferred over a lower-delta PNG because it keeps the Icon Composer package editable and avoids a review-required raster route.
+
+For one continuous silhouette, an intentional internal counter or hole may remain inside a single compound SVG path when splitting it into overlay layers would create seams or shape drift. This is a conversion-time exception, not a prompt/design instruction: still ask image generation to render apparent gaps as opaque overlays, then choose the cleanest implementation after selection. Record the counter in `source_analysis.components[].must_preserve` or `spec_constraints`, inspect it in overlay/diff, and reject accidental holes caused by threshold noise, masks, clipPaths, or alpha cutouts.
+
+Choose final geometry by shape type: organic symbols, smooth brand-like marks, and continuous silhouettes may keep a clean traced path when it preserves the source better than manual drawing. Primitive-like components should usually be redrawn from trace measurements. If a segmented component is clearly a circle, dot, rounded square, rounded rectangle, capsule, pill, basic polygon, or simple pane, read its bbox, centroid, radius/corner intent, and color from the trace or mask, then redraw it as a spec-authored SVG primitive/path with smooth `C`/`Q` curves. Do this when the trace produces pixel-stepped edges, tiny wiggles, uneven corner tangents, or unnecessary commands. Keep the measured bounds and visual role in `source_analysis.components[].spec_constraints`, regenerate with `author-icon`, and rerun `geometry-audit` plus `verify`.
 
 For this route, keep the spec honest:
 
-- `semantic_review.status` is usually `visually-close`, not `exact-enough`, unless a human/user/independent review accepts exact-enough identity.
+- `semantic_review.status` is usually `visually-close`, not `exact-enough`, unless a human/user/independent review accepts exact-enough identity, or the reference is a low-risk generated concept with no external brand identity and the traced SVG passes geometry, reference, and asset inspection gates.
 - `semantic_review.notes` should state whether foreground paths came from locally segmented supplied/generated pixels or from simple components redrawn from segmented bounds.
 - `source_analysis.components[]` should map one visual component to one SVG layer and include constraints such as "single clean path" and "no source bitmap."
 - For simple redrawn components, record constraints such as "redrawn rounded rectangle from segmented bbox" or "redrawn dot from segmented center/radius"; do not describe them as raw traced paths.

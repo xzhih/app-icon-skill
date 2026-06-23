@@ -23,6 +23,8 @@ const DIAGNOSTIC_TILE_ROWS = 8;
 const HIGH_DELTA_THRESHOLD = 25;
 const VISUAL_DELTA_GATE_PCT_GT_25 = 1.5;
 const VISUAL_DELTA_GATE_PCT_GT_50 = 1.0;
+const VISUAL_DELTA_GATE_BROAD_MEDIUM_PCT_GT_25 = 5.0;
+const VISUAL_DELTA_GATE_BROAD_MEDIUM_MIN_HIGH_DELTA_PIXELS = 50000;
 const VISUAL_DELTA_GATE_MIN_HIGH_DELTA_PIXELS = 10000;
 const VISUAL_DELTA_GATE_FRAME_GUTTER_RATIO = 80 / DEFAULT_CANVAS;
 const VISUAL_DELTA_GATE_FRAME_DOMINATED_SHARE = 60;
@@ -1053,6 +1055,10 @@ function evaluateVisualDeltaGate(pixelDelta, frameDelta) {
       pct_pixels_mean_rgb_gt_50: pixelDelta.pct_pixels_mean_rgb_gt_50,
       high_delta_pixels: highDeltaCount,
     }, minHighDeltaPixels);
+  const broadMediumInteriorResidual =
+    interiorMeasured != null &&
+    interiorMeasured.pct_pixels_mean_rgb_gt_25 >= VISUAL_DELTA_GATE_BROAD_MEDIUM_PCT_GT_25 &&
+    (interiorMeasured.high_delta_pixels ?? 0) >= VISUAL_DELTA_GATE_BROAD_MEDIUM_MIN_HIGH_DELTA_PIXELS;
   const frameDominatedResidual =
     visualDeltaThresholdExceeded({
       pct_pixels_mean_rgb_gt_25: pixelDelta.pct_pixels_mean_rgb_gt_25,
@@ -1066,17 +1072,22 @@ function evaluateVisualDeltaGate(pixelDelta, frameDelta) {
   if (severeContourResidual) {
     failures.push("severe_contour_or_silhouette_residual");
   }
+  if (broadMediumInteriorResidual) {
+    failures.push("broad_medium_intensity_residual");
+  }
   return {
     status: failures.length > 0 ? "failed" : "ok",
     thresholds: {
       pct_pixels_mean_rgb_gt_25: VISUAL_DELTA_GATE_PCT_GT_25,
       pct_pixels_mean_rgb_gt_50: VISUAL_DELTA_GATE_PCT_GT_50,
+      broad_medium_pct_pixels_mean_rgb_gt_25: VISUAL_DELTA_GATE_BROAD_MEDIUM_PCT_GT_25,
+      broad_medium_min_high_delta_pixels: VISUAL_DELTA_GATE_BROAD_MEDIUM_MIN_HIGH_DELTA_PIXELS,
       min_high_delta_pixels: minHighDeltaPixels,
       frame_gutter_ratio: VISUAL_DELTA_GATE_FRAME_GUTTER_RATIO,
       frame_gutter_px: frameDelta?.gutter_px ?? null,
       frame_dominated_share_pct: VISUAL_DELTA_GATE_FRAME_DOMINATED_SHARE,
       frame_min_edges: VISUAL_DELTA_GATE_FRAME_MIN_EDGES,
-      rule: "all_thresholds_must_be_met",
+      rule: "fail on severe high-intensity residual, or broad interior medium-intensity residual",
     },
     measured: {
       pct_pixels_mean_rgb_gt_25: pixelDelta.pct_pixels_mean_rgb_gt_25,
@@ -1090,7 +1101,7 @@ function evaluateVisualDeltaGate(pixelDelta, frameDelta) {
     review_flags: frameDominatedResidual ? ["frame_or_rounded_mask_residual_dominated"] : [],
     interpretation:
       failures.length > 0
-        ? "Diff has enough interior high-intensity residual pixels to indicate visible contour, silhouette, or major local shape drift even when global mean and fixed local samples pass."
+        ? "Diff has enough interior residual pixels to indicate visible contour, silhouette, material, or major local shape drift even when global mean and fixed local samples pass."
         : frameDominatedResidual
           ? "Full-canvas diff exceeded the broad residual threshold, but the excess is dominated by the outer rounded app-mask/frame region; inspect the frame separately and do not treat it as foreground shape drift."
           : "No broad high-intensity diff residual exceeded the visual delta gate.",

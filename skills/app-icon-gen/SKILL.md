@@ -93,7 +93,7 @@ Do not repair or switch routes from side-by-side and mean delta alone. Choose ev
 - Simple SVG primitives: run `geometry-audit` on the affected layer after repair; a numeric pass does not excuse wobbly curves, bad tangents, or path noise.
 - PNG fallback: inspect the isolated PNG asset and `png_layer_hygiene`; reference mean success is not enough.
 
-Repair order for reference-driven work: geometry/placement first, then scale/proportion, then color/background, then renderer/material differences. Only choose PNG fallback after the relevant SVG route has failed with evidence from overlay/diff/local diagnostics or isolated asset inspection.
+Repair order for reference-driven work: geometry/placement first, then scale/proportion, then color/background, then renderer/material differences. Only choose PNG fallback after the relevant SVG route has failed with evidence from overlay/diff/local diagnostics or isolated asset inspection; for clean separable silhouettes, the relevant SVG route includes component-level traced SVG before PNG fallback.
 
 ## Reference Routing
 

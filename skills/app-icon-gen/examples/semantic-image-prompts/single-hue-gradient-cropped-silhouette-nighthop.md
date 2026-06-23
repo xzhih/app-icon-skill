@@ -43,9 +43,12 @@ No text, watermark, outline, fur, whiskers, mouth, nose, paws, teeth, feathers, 
 Default route: semantic SVG or clean-mask retrace for a single oversized cropped silhouette.
 
 - Author the single-hue background as a restrained gradient. The rear echo, if present, is a separate crisp same-hue layer, not a blur or shadow.
+- Build the rear echo/second ear as a simple semantic shape from the intended bbox and curve rhythm. Do not trace it from the background gradient, shadow, or semi-transparent source region.
 - Keep the main silhouette as one near-black filled path intentionally cropped by the canvas; keep the white feature as a separate opaque overlay.
 - If retracing, isolate the main silhouette with multiple threshold candidates and preserve the crop, mass, and feature placement. Recolor to near-black from the spec.
-- Reject extra facial detail, fur/feather texture, soft shadow halos, transparent holes, and fragmented silhouette traces.
+- Do not use clean-mask retrace for the rear echo unless the source region is already a crisp, separable flat shape. If a traced rear echo imports the right-side field, gradient transition, shadow, opacity smear, jagged top edge, or a huge shape extending beyond the intended rear appendage, discard it and redraw the rear echo semantically.
+- Reject extra facial detail, fur/feather texture, soft shadow halos, transparent holes, fragmented silhouette traces, and rear-echo trace noise.
+- Before completion, run `geometry-audit` on any retraced SVG layer. A rear echo with micro-segments, bounds far outside its intended bbox, or path noise must be treated as a route failure even when reference mean/local gates pass.
 
 ## Example Instantiation (Not A Default)
 
@@ -168,7 +171,9 @@ No text, watermark, rabbit ears, outline, fur, whiskers, mouth, nose, paws, teet
           "controlled opacity",
           "same hue family",
           "not a blur",
-          "not a shadow"
+          "not a shadow",
+          "not traced from the background gradient",
+          "no jagged or noisy trace edge"
         ],
         "must_preserve": [
           "separate rear shape",
@@ -179,7 +184,10 @@ No text, watermark, rabbit ears, outline, fur, whiskers, mouth, nose, paws, teet
           "blurred shadow",
           "glow",
           "texture",
-          "extra rear shapes"
+          "extra rear shapes",
+          "right-side field imported as foreground",
+          "gradient/shadow smear",
+          "bounds far outside intended rear shape"
         ]
       },
       {

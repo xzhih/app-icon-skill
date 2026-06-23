@@ -7,6 +7,7 @@ Use this when a task depends on Icon Composer-specific behavior, `.icon` bundle 
 - [Official Guidance To Preserve](#official-guidance-to-preserve)
 - [Skill Output Rules](#skill-output-rules)
 - [Fill Modes](#fill-modes)
+- [High-Contrast Black Mark On Light Fill](#high-contrast-black-mark-on-light-fill)
 - [PNG Layer Fallback](#png-layer-fallback)
 - [Asset Format Decision](#asset-format-decision)
 - [Text Handling](#text-handling)
@@ -95,6 +96,78 @@ Use these observed `icon.json.fill` forms:
 
 `linear-gradient` must use exactly two color stops for Icon Composer compatibility. Stops may use `extended-gray`, `extended-srgb`, or a mix of both. Prefer `extended-gray` for neutral gray/white fills and `extended-srgb` for colored fills. If a reference preview needs 3+ stops or localized light patches, either approximate the `.icon` fill with two broad stops while keeping the richer local preview background, or import a deliberate complex background layer.
 
+## High-Contrast Black Mark On Light Fill
+
+Use this Icon Composer treatment when the selected concept is a near-black, flat SVG foreground on a near-white or warm-white canvas, and the mark's identity depends on a bold silhouette rather than color detail. This is especially useful for generated app-icon concepts where the local preview has a black organic or geometric mark over an off-white field.
+
+Recommended `.icon` behavior:
+
+- Keep the near-white background as `icon.json.fill`, not as an imported background asset.
+- Keep the foreground as a clean SVG asset. Do not rasterize it only to preserve black-on-white contrast.
+- Leave the default/light appearance as the flat dark mark over the light fill.
+- In dark appearance, set the foreground layer to `system-light` and enable glass for that appearance so the mark remains visible and participates in the material model.
+- In tinted appearance, set an explicit solid tint color on the foreground layer instead of relying on the black source fill.
+- Use group-level `lighting: "individual"` with a neutral shadow and low translucency when the mark is a large simple silhouette; this gives Icon Composer enough depth without adding baked SVG highlights or extra outline paths.
+
+Spec example:
+
+```json
+{
+  "fill": {
+    "solid": "extended-srgb:0.96863,0.95686,0.92549,1.00000"
+  },
+  "composer": {
+    "group": {
+      "lighting": "individual",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.6
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.2
+      }
+    }
+  },
+  "layers": [
+    {
+      "name": "black foreground mark",
+      "svg": "<path d=\"...\" fill=\"#000000\"/>",
+      "composer": {
+        "format": "svg",
+        "reason": "high-contrast black foreground remains editable while Icon Composer handles appearance variants",
+        "blend-mode-specializations": [
+          {
+            "appearance": "dark",
+            "value": "normal"
+          }
+        ],
+        "fill-specializations": [
+          {
+            "appearance": "dark",
+            "value": "system-light"
+          },
+          {
+            "appearance": "tinted",
+            "value": {
+              "solid": "extended-srgb:0.00000,0.53333,1.00000,1.00000"
+            }
+          }
+        ],
+        "glass-specializations": [
+          {
+            "appearance": "dark",
+            "value": true
+          }
+        ]
+      }
+    }
+  ]
+}
+```
+
+Do not use this preset for multicolor marks, low-contrast dark backgrounds, or source artwork whose identity depends on baked shadows, gradients, or texture. For those, choose per-layer SVG/PNG treatment from the asset-format rules instead.
+
 ## PNG Layer Fallback
 
 Prefer SVG for editable flat/vector-friendly layers. Use PNG as a deliberate per-layer material when text, embedded raster, dense brand geometry, flat/linear-gradient raster artwork, renderer artifacts, unsupported SVG effects, or strict fidelity requirements make SVG unsuitable. Do not use PNG merely because it is easier to pass a reference diff.
@@ -165,10 +238,15 @@ features
 fill
 groups[].layers[].image-name
 groups[].layers[].position
+groups[].layers[].hidden
 groups[].layers[].blend-mode
+groups[].layers[].blend-mode-specializations
 groups[].layers[].fill
+groups[].layers[].fill-specializations
 groups[].layers[].glass
+groups[].layers[].glass-specializations
 groups[].blend-mode
+groups[].hidden
 groups[].blur-material
 groups[].lighting
 groups[].refractivity

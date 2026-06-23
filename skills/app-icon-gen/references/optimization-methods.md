@@ -150,6 +150,7 @@ Use this route when a reference PNG is simple enough that the real design compon
 Good candidates:
 
 - two to five separated foreground components
+- one clean continuous foreground silhouette with intentional counters/holes
 - saturated, high-contrast, or alpha-separated foreground on a near-flat background
 - simple silhouettes with smooth curves
 - SVG-friendly foregrounds whose material can be handled by Icon Composer
@@ -163,14 +164,14 @@ Poor candidates:
 
 Process:
 
-1. Detect foreground components, bbox, and palette roles from the supplied/generated/user-owned bitmap.
+1. Detect foreground components, bbox, holes/counters, and palette roles from the supplied/generated/user-owned bitmap.
 2. Keep only real visual components named in `source_analysis`; discard speckles, shadows, and background material.
 3. Trace each component mask into one SVG path or compound path using available local vectorization tooling.
 4. Author fills/gradients in the JSON spec rather than copying rendered material.
 5. Generate with `author-icon`, then run `geometry-audit` on each traced layer and `verify --reference`.
 6. Inspect `reference-side-by-side.png`, `reference-overlay.png`, `reference-diff.png`, `.icon/Assets`, `svg_material_warnings`, and `package-verification.json.outcome`.
 
-Accept the route when the traced component version improves the whole-icon silhouette, the SVG assets remain clean, and the reference mean/local gates pass or the semantic tradeoff is explicitly accepted. Keep `semantic_review.status` as `visually-close` unless exact source-vector fidelity is proven or accepted.
+Accept the route when the traced component version improves the whole-icon silhouette, the SVG assets remain clean, and the reference mean/local gates pass or the semantic tradeoff is explicitly accepted. Keep `semantic_review.status` as `visually-close` unless exact source-vector fidelity is proven or accepted, or the source is a low-risk generated concept whose original silhouette is preserved by a clean traced SVG and documented in `source_analysis`.
 
 ## Bitmap And Foreground Routes
 

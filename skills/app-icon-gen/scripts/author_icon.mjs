@@ -419,6 +419,117 @@ function normalizeAcceptance(rawAcceptance) {
   };
 }
 
+function requirePlainObject(value, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`${label} must be an object`);
+  }
+}
+
+function normalizeOptionalBoolean(value, label) {
+  if (value == null) {
+    return undefined;
+  }
+  if (typeof value !== "boolean") {
+    throw new Error(`${label} must be a boolean`);
+  }
+  return value;
+}
+
+function normalizeSpecializations(value, label, validateValue) {
+  if (value == null) {
+    return undefined;
+  }
+  if (!Array.isArray(value)) {
+    throw new Error(`${label} must be an array`);
+  }
+  return value.map((item, index) => {
+    const itemLabel = `${label}[${index}]`;
+    requirePlainObject(item, itemLabel);
+    const appearance = String(item.appearance ?? "").trim();
+    if (!appearance) {
+      throw new Error(`${itemLabel}.appearance must be a non-empty string`);
+    }
+    if (!Object.prototype.hasOwnProperty.call(item, "value")) {
+      throw new Error(`${itemLabel}.value is required`);
+    }
+    validateValue(item.value, `${itemLabel}.value`);
+    return {
+      appearance,
+      value: item.value,
+    };
+  });
+}
+
+function validateBlendModeSpecializationValue(value, label) {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new Error(`${label} must be a non-empty string`);
+  }
+}
+
+function validateFillSpecializationValue(value, label) {
+  if (typeof value === "string") {
+    if (!value.trim()) {
+      throw new Error(`${label} must be a non-empty string or a fill object`);
+    }
+    return;
+  }
+  try {
+    validateFill(value);
+  } catch (error) {
+    throw new Error(`${label} is invalid: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+function validateGlassSpecializationValue(value, label) {
+  if (typeof value !== "boolean") {
+    throw new Error(`${label} must be a boolean`);
+  }
+}
+
+function normalizeLayerComposer(rawComposer, layerName) {
+  const composer = rawComposer ?? {};
+  requirePlainObject(composer, `layer ${layerName} composer`);
+  const normalized = {
+    ...composer,
+    hidden: normalizeOptionalBoolean(composer.hidden, `layer ${layerName} composer.hidden`),
+    "blend-mode-specializations": normalizeSpecializations(
+      composer["blend-mode-specializations"],
+      `layer ${layerName} composer.blend-mode-specializations`,
+      validateBlendModeSpecializationValue,
+    ),
+    "fill-specializations": normalizeSpecializations(
+      composer["fill-specializations"],
+      `layer ${layerName} composer.fill-specializations`,
+      validateFillSpecializationValue,
+    ),
+    "glass-specializations": normalizeSpecializations(
+      composer["glass-specializations"],
+      `layer ${layerName} composer.glass-specializations`,
+      validateGlassSpecializationValue,
+    ),
+  };
+  for (const key of ["hidden", "blend-mode-specializations", "fill-specializations", "glass-specializations"]) {
+    if (normalized[key] == null) {
+      delete normalized[key];
+    }
+  }
+  return normalized;
+}
+
+function normalizeComposer(rawComposer) {
+  const composer = rawComposer ?? {};
+  requirePlainObject(composer, "spec.composer");
+  const group = composer.group ?? {};
+  requirePlainObject(group, "spec.composer.group");
+  return {
+    ...composer,
+    group: {
+      ...group,
+      hidden: normalizeOptionalBoolean(group.hidden, "spec.composer.group.hidden"),
+    },
+  };
+}
+
 function normalizeLayer(rawLayer, index, canvas, baseDir) {
   if (!rawLayer || typeof rawLayer !== "object") {
     throw new Error(`layers[${index}] must be an object`);
@@ -427,7 +538,7 @@ function normalizeLayer(rawLayer, index, canvas, baseDir) {
     throw new Error(`layers[${index}] is missing name`);
   }
   const svgParts = readSvgParts(rawLayer, canvas, baseDir);
-  const composer = rawLayer.composer ?? {};
+  const composer = normalizeLayerComposer(rawLayer.composer, rawLayer.name);
   const includeInComposer = composer.include !== false;
   const format = composer.format ?? "svg";
   const hasExplicitGlass = Object.prototype.hasOwnProperty.call(composer, "glass");
@@ -479,6 +590,10 @@ function normalizeLayer(rawLayer, index, canvas, baseDir) {
       glassExplicit: hasExplicitGlass || format === "png",
       fill: composer.fill,
       "blend-mode": composer["blend-mode"] ?? composer.blend_mode,
+      ...(composer.hidden != null ? { hidden: composer.hidden } : {}),
+      ...(composer["blend-mode-specializations"] != null ? { "blend-mode-specializations": composer["blend-mode-specializations"] } : {}),
+      ...(composer["fill-specializations"] != null ? { "fill-specializations": composer["fill-specializations"] } : {}),
+      ...(composer["glass-specializations"] != null ? { "glass-specializations": composer["glass-specializations"] } : {}),
       ...(backgroundImportRole(rawLayer) ? { background_role: backgroundImportRole(rawLayer) } : {}),
     },
     pngFallbackEvidence,
@@ -503,6 +618,7 @@ function normalizeSpec(rawSpec, { baseDir = process.cwd() } = {}) {
   validateFill(rawSpec.fill ?? "automatic");
   const fontFiles = Array.isArray(rawSpec.font_files) ? rawSpec.font_files.map((item) => resolve(baseDir, String(item))) : [];
   const defaultFontFamily = rawSpec.default_font_family ? String(rawSpec.default_font_family) : "sans-serif";
+  const composer = normalizeComposer(rawSpec.composer);
   const layers = rawSpec.layers.map((layer, index) => normalizeLayer(layer, index, canvas, baseDir));
   const semanticReview = normalizeSemanticReview(rawSpec.semantic_review);
   const sourceAnalysis = normalizeSourceAnalysis(rawSpec.source_analysis, layers, semanticReview);
@@ -565,7 +681,7 @@ function normalizeSpec(rawSpec, { baseDir = process.cwd() } = {}) {
     sourceReference: rawSpec.source_reference ?? rawSpec.sourceReference ?? "",
     brief: rawSpec.brief ?? "",
     fill: rawSpec.fill ?? "automatic",
-    composer: rawSpec.composer ?? {},
+    composer,
     semanticReview,
     sourceAnalysis,
     acceptance,
@@ -811,21 +927,33 @@ function iconJson(spec, decisions) {
       {
         "blend-mode": group["blend-mode"] ?? group.blend_mode ?? "normal",
         ...(group["blur-material"] != null ? { "blur-material": group["blur-material"] } : {}),
-        hidden: false,
+        hidden: group.hidden ?? false,
         layers: jsonDecisions.map((decision) => {
           const entry = {
             "image-name": decision.assetName,
             name: decision.layer.name,
             position: decision.layer.composer.position,
           };
+          if (decision.layer.composer.hidden != null) {
+            entry.hidden = decision.layer.composer.hidden;
+          }
           if (decision.layer.composer["blend-mode"] != null) {
             entry["blend-mode"] = decision.layer.composer["blend-mode"];
+          }
+          if (decision.layer.composer["blend-mode-specializations"] != null) {
+            entry["blend-mode-specializations"] = decision.layer.composer["blend-mode-specializations"];
           }
           if (decision.layer.composer.fill != null) {
             entry.fill = decision.layer.composer.fill;
           }
+          if (decision.layer.composer["fill-specializations"] != null) {
+            entry["fill-specializations"] = decision.layer.composer["fill-specializations"];
+          }
           if (decision.layer.composer.glassExplicit) {
             entry.glass = Boolean(decision.layer.composer.glass);
+          }
+          if (decision.layer.composer["glass-specializations"] != null) {
+            entry["glass-specializations"] = decision.layer.composer["glass-specializations"];
           }
           return entry;
         }),

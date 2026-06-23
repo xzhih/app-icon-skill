@@ -1,6 +1,6 @@
 # Source Requirements
 
-The source is treated as design evidence, not as a trace target.
+The source is treated as design evidence, not as a full-icon trace target. Component-level tracing is allowed only for named, cleanly separable components under the vectorization rules below.
 
 Use this skill when the user supplies:
 
@@ -41,7 +41,16 @@ For a generated icon concept or user-owned reference image, the main route is im
 
 For smooth brand marks, monograms, knots, loop logos, and identity symbols, an owned clean source vector is usually better than tracing the rendered PNG. "Owned" means user-provided, generated in the task, project-local, or official and explicitly user-approved. Use the rendered bitmap for bbox, placement, palette, and material evidence; use the clean vector for the `.icon/Assets` foreground only when provenance is recorded. `source_analysis.components[]` must include `source_vector`, `source_provenance`, and `alignment_basis`. Generic public-web SVGs are not deliverable source vectors.
 
-When no owned vector exists and the bitmap itself is vector-friendly, use component-level vectorization instead of guessing paths by hand. This route is appropriate when the foreground is made of a small number of saturated or high-contrast components, the background is near-flat or clearly separable, and the intended output is still editable SVG layers. Derive each component from the supplied/generated/user-owned bitmap by local color or alpha segmentation, trace the component mask into a smooth path, then author clean fills or simple gradients in the spec. Record the route as `semantic-svg-approximation` unless exact identity is independently accepted. Do not use this route for dense logos, text, complicated mascots, inseparable glass/material, or source images where segmentation would create dirty residue.
+When no owned vector exists and the bitmap itself is vector-friendly, use component-level vectorization instead of guessing paths by hand:
+
+- Use it for a few saturated/high-contrast foreground components, or one clean continuous foreground silhouette, on a near-flat or clearly separable background.
+- Derive each component only from the supplied/generated/user-owned bitmap by local color, alpha, luminance, or region segmentation.
+- Trace each component mask into one smooth SVG path or compound path, then author clean fills or simple gradients in the spec.
+- Record the route as `semantic-svg-approximation` unless user/human/independent acceptance proves exact identity.
+- For low-risk generated concepts with no external brand identity, `semantic_review.status: "exact-enough"` is acceptable only when the traced SVG passes `geometry-audit`, reference gates, asset inspection, and `source_analysis` records why the icon is original.
+- Do not use this route for dense logos, text, complicated mascots, inseparable glass/material, or source images where segmentation would create dirty residue.
+
+Hand-authored SVG failure is not SVG route failure. If a hand-authored path misses the reference but the supplied/generated bitmap has a clean, high-contrast, separable foreground silhouette, try component-level traced SVG from the normalized reference or a prepared foreground mask before choosing PNG fallback. This is the default repair path for one-mark icons such as white symbols on saturated gradient fields, simple dark marks on light fields, and other clean silhouettes with intentional holes/counters. Choose PNG fallback only after the traced SVG is noisy, too complex, fails `geometry-audit`, imports background residue, loses intentional negative space, or still fails reference gates after evidence-driven repair.
 
 For Apple/Icon Composer work, default to `icon-composer-semantic`, not `strict-raster-replication`. The reference image is evidence for silhouette, proportions, palette, and layer relationships. It is not permission to source-cut the rendered icon into PNG layers just to pass a pixel diff.
 
@@ -64,7 +73,7 @@ Before writing the spec, make the smallest useful analysis:
 - Layer plan: 2-5 semantic layers in bottom-to-top order; avoid trace fragments.
 - Continuous outline route: logo-like connected marks, letterforms, ribbons, knots, and monograms should usually stay as one foreground SVG or compound path. Do not split a continuous silhouette into rectangles, patches, or multiple Icon Composer layers unless the source has real disconnected pieces, true overlap, or a meaningful layer boundary.
 - Owned source-vector route: for smooth brand marks, monograms, knots, and loop logos, use a clean SVG/logo source only when it is user-provided, generated-in-task, project-local, or official-user-approved; record source provenance and whether the fit used bbox, center, scale, rotation, or manual alignment.
-- Component vectorization route: for simple multi-part colored bitmap icons, first detect the foreground components, bbox, and palette roles from the supplied bitmap. If the components are stable and map to real visual parts, trace each component mask into one SVG path, then use authored fills/gradients. Each traced component must appear in `source_analysis.components[]`; the spec notes must say it came from local segmentation of the supplied/generated image, not from an external SVG.
+- Component vectorization route: for simple multi-part colored bitmap icons or one clean foreground silhouette, first detect the foreground components, bbox, holes/counters, and palette roles from the supplied bitmap. If the components are stable and map to real visual parts, trace each component mask into one SVG path or compound path, then use authored fills/gradients. Each traced component must appear in `source_analysis.components[]`; the spec notes must say it came from local segmentation of the supplied/generated image, not from an external SVG. If a hand-authored SVG candidate failed only because the contour is off, compare against a traced SVG candidate before considering PNG fallback.
 - Shape facts route: when a vector-friendly bitmap reference is hard to judge by eye, run `shape-facts` to collect reproducible component, edge-artifact, bbox, centroid, hole/cutout, and scanline facts from the same-canvas reference. Use those facts to write concrete `source_analysis` constraints and guide SVG repair. Prefer `interior_scanlines` when edge highlights or canvas remnants pollute full-canvas scanlines. Do not use shape facts as a trace target, automatic SVG generator, or proof of brand/text/mascot identity.
 - Palette roles: background/fill, primary mark, accent/highlight, optional shadow/glass handoff.
 - Material provenance: decide whether the reference is a generated concept, a generic rendered mockup, or an Icon Composer/platform-exported final icon. Signs of an exported Icon Composer/Liquid Glass reference include a complete app-icon mask, platform-style rim lighting, soft outer glow, bevel/refraction around simple base shapes, and material effects that would naturally be regenerated by Icon Composer. For exported Icon Composer references, record those effects as deferred platform material; do not add simulated rim, glow, bevel, shadow, glass, or border layers to the local preview just to match the screenshot.
@@ -100,6 +109,7 @@ Style source rules:
 - preserve the idea of few large layers and Apple-platform background treatment
 - keep SVG paths editable and simple
 - if a bitmap trace leaves visible stair-step edges, excessive commands, or many micro-segments on a smooth identity mark, treat it as a route failure and switch to owned source vector, semantic redraw, clean PNG fallback, or explicit accepted approximation
+- if a hand-authored SVG path fails `visual_delta_gate` but the reference has a clean separable silhouette, do not switch directly to PNG; run the component-level traced SVG route first, then compare geometry audit plus side-by-side/overlay/diff evidence
 - treat smoothing as a candidate, not a default rewrite; if geometry polish changes the silhouette, negative space, terminal shape, or identity rhythm, keep the original path even if the candidate looks cleaner
 - keep continuous brand contours continuous; do not manufacture seams by splitting one logo shape into local patches just to satisfy "layering"
 - leave glass and lighting to Icon Composer

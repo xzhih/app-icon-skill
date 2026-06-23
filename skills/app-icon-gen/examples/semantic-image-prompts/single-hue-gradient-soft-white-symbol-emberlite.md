@@ -42,7 +42,7 @@ Default route: direct semantic SVG for the white symbol, with clean-mask retrace
 
 - Author the background as a restrained single-hue gradient.
 - Keep the foreground as one soft white filled symbol plus optional background-colored overlay features. Apparent holes are opaque overlays.
-- If retracing, isolate only the white symbol, run multiple threshold candidates, and recolor the SVG to pure white or warm white from the spec.
+- If retracing, isolate only the white symbol, run multiple threshold candidates, and recolor the SVG to pure white or warm white from the spec. A single compound path may preserve intentional internal counters/holes when the selected reference is one continuous white silhouette and overlay splitting would create seams or visible drift; document those counters in `source_analysis` and still reject masks, clipPaths, alpha cutouts, or accidental threshold holes.
 - Reject 3D plastic shading, gray shadow residue, true alpha holes, fuzzy bevels, and sampled pink/orange background inside the symbol.
 
 ## Example Instantiation (Not A Default)

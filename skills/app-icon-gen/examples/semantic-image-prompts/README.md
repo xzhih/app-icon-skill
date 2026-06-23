@@ -29,6 +29,8 @@ Use two phases:
 
 Keep the first prompt style-forward and readable. Move layer counts, exact bounds, PNG fallback policy, and strict SVG conversion restrictions into the JSON contract. Still include the overlay rule in the first prompt when gaps, counters, or cutout-like details may appear.
 
+The overlay rule is for prompting and design contracts, so generated concepts avoid transparent carved holes. Conversion-time compound-path exceptions are handled in `semantic-authoring.md`.
+
 ## Template-Guided Generation Flow
 
 The selected template should also choose the conversion flow. Template-generated references are expected to have stable structure, so do not run them through a generic color-quantization or full-image tracing pipeline.

@@ -13,6 +13,8 @@ Each direction must produce a `semantic_icon_design` first. Image generation and
 5. Keep gradients subordinate to the subject: low-to-medium contrast, smooth adjacent hues or monochrome ramps, no rainbow or high-contrast corner-to-corner clashes.
 6. Do not select a direction that requires unstructured shadow, dirty glow, noisy blur, or detailed rendering to be recognizable. Controlled translucency, broad gradients, and low-frequency highlights are allowed only when each effect belongs to a named layer and has an SVG or clean PNG fallback route.
 
+When a direction rejects "holes" or asks for opaque overlays, read that as image-generation and design-contract guidance. Conversion-time compound-path exceptions are handled in `semantic-authoring.md`.
+
 ## Quick Selection
 
 | Direction | Convertibility | Use for | Default layer model | Avoid |
@@ -122,6 +124,7 @@ Use when the app should feel bold, mysterious, premium, or quietly iconic throug
 - Variant axes: hue family (`violet`, `blue-violet`, `teal`, `green`, `red`), crop edges (`left-and-bottom`, `bottom-and-right`, `left-bottom-right`), silhouette family (`rabbit side-profile`, `fox side-profile`, `owl silhouette`, `bat silhouette`, `pet profile`, `signal-mask`, `app-specific creature mark`), rear echo (`none`, `second ear`, `wing echo`, `back plate`, `antenna echo`), white feature (`oval eye`, `tilted eye`, `capsule signal`, `moon dot`).
 - Good metaphors: night companion, private watcher, quiet focus, pet identity, hidden signal, calm routine, mysterious helper, bold consumer avatar.
 - Image generation constraint: the silhouette must be oversized and visibly cropped; do not allow a complete centered animal portrait. For non-rabbit variants, explicitly forbid long rabbit ears or other nearby animal drift. Keep rear echoes crisp and separable, not blurred shadows. Use the white feature as an opaque overlay layer, not a cutout. Avoid fur, whiskers, muzzle detail, mouth, paws, feathers, outlines, sticker borders, shadows, bevels, glow, glossy material, and 3D render.
+- Conversion constraint: author the rear echo/second ear as a smooth semantic same-hue shape. Do not trace it from the background gradient, source shadow, or semi-transparent renderer region; that failure imports the right-side field as foreground and can create jagged/glitch edges in Icon Composer exports.
 - SVG risk: low when the silhouette remains a few filled paths and the background stays a simple single-hue gradient. Medium if the rear translucent layer needs exact renderer fidelity; use PNG fallback only for a controlled translucent layer or strict custom gradient.
 
 ### `dark-gradient-pale-orbit-cluster`
