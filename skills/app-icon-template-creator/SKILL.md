@@ -32,7 +32,7 @@ Create a reusable `app-icon-gen` style template from reference icon artwork. The
 7. Read `references/migration-tests.md`, then generate at least three migration tests for different app contexts. Use contexts that change the app metaphor while keeping the style family.
 8. Judge whether the migration outputs still feel like the same template. If they diverge, repair the template constraints before continuing.
 9. Read `references/template-output-format.md`, then write the final candidate template Markdown file.
-10. Run `npm --prefix skills/app-icon-template-creator/scripts run template-lint -- <candidate-template.md>`.
+10. Run `npm --prefix <skill-dir>/scripts run template-lint -- <candidate-template.md>`, resolving `<skill-dir>` to this skill's installed directory.
 11. For at least one migration output, run the `app-icon-gen` package flow and verification. Use the candidate template's conversion flow as the route. If the package cannot become a complete candidate, revise the template.
 
 ## Reference Routing

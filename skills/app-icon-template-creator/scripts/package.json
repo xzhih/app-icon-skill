@@ -1,0 +1,8 @@
+{
+  "name": "app-icon-template-creator-scripts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "template-lint": "node template_lint.mjs"
+  }
+}
