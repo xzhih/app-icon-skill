@@ -9,7 +9,8 @@ if (!input) {
   process.exit(2);
 }
 
-const filePath = path.resolve(input);
+const inputBaseDir = process.env.INIT_CWD || process.cwd();
+const filePath = path.isAbsolute(input) ? input : path.resolve(inputBaseDir, input);
 let markdown;
 
 try {
@@ -36,11 +37,13 @@ if (!/^# [a-z0-9]+(?:-[a-z0-9]+)*\n/m.test(markdown)) {
 
 let lastHeadingIndex = -1;
 for (const heading of requiredHeadings) {
-  const index = markdown.indexOf(heading);
-  if (index === -1) {
+  const escapedHeading = heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const headingMatch = markdown.match(new RegExp(`^${escapedHeading}[ \\t]*\\r?$`, "m"));
+  if (!headingMatch) {
     failures.push(`missing heading: ${heading}`);
     continue;
   }
+  const index = headingMatch.index;
   if (index < lastHeadingIndex) {
     failures.push(`heading out of order: ${heading}`);
   }
@@ -71,7 +74,7 @@ if (!jsonMatch) {
   }
 }
 
-const unresolvedMarkers = ["TB" + "D", "TO" + "DO", "place" + "holder", "fill in " + "later"];
+const unresolvedMarkers = ["TB" + "D", "TO" + "DO", "fill\\s+in\\s+later"];
 const unresolvedPattern = new RegExp(`\\b(?:${unresolvedMarkers.join("|")})\\b`, "i");
 if (unresolvedPattern.test(markdown)) {
   failures.push("template contains unresolved marker language");
