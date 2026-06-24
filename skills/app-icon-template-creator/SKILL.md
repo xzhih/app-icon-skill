@@ -1,85 +1,60 @@
 ---
 name: app-icon-template-creator
-description: [TODO: Complete and informative explanation of what the skill does and when to use it. Include WHEN to use this skill - specific scenarios, file types, or tasks that trigger it.]
+description: Use when creating a reusable app-icon-gen style template from one or more existing app icon references, generated icon concepts, screenshots, SVGs, or icon packages. This skill analyzes the reference design language, uses codex-image-gen to reconstruct the style, tests whether the style transfers across different app concepts, and writes a stable semantic image prompt template with conversion rules for app-icon-gen.
 ---
 
 # App Icon Template Creator
 
-## Overview
+Create a reusable `app-icon-gen` style template from reference icon artwork. The goal is not to copy a source icon. The goal is to extract a transferable design language that can generate different app icons with a consistent style and then package cleanly through `app-icon-gen`.
 
-[TODO: 1-2 sentences explaining what this skill enables]
+## Hard Contract
 
-## Structuring This Skill
+- Inspect supplied references before asking questions: image files, SVGs, existing `.icon` bundles, generated concepts, screenshots, or project assets.
+- Use one working root for each template creation run: `<delivery>/tmp/work/`.
+- Preserve the selected source reference as `<delivery>/<template-name>.origin.png` or `<delivery>/<template-name>.origin.svg`.
+- Record the current analysis in `<delivery>/tmp/work/reference-analysis.md`.
+- Record each reconstruction prompt in `<delivery>/tmp/work/reconstruction-prompt-<n>.txt`.
+- Save reconstruction outputs under `<delivery>/tmp/work/reconstruction-<n>.png`.
+- Record each migration-test prompt in `<delivery>/tmp/work/migration-<n>-prompt.txt`.
+- Save migration-test outputs under `<delivery>/tmp/work/migration-<n>.png`.
+- Write the final candidate template to `<delivery>/<template-name>.md`.
+- Do not call the template complete until reconstruction, migration, and package-readiness gates have all been checked.
+- Do not create a template that preserves a proprietary logo, exact mascot identity, unique brand mark, or exact source arrangement unless the user explicitly owns it and asks for a private template.
 
-[TODO: Choose the structure that best fits this skill's purpose. Common patterns:
+## Workflow
 
-**1. Workflow-Based** (best for sequential processes)
-- Works well when there are clear step-by-step procedures
-- Example: DOCX skill with "Workflow Decision Tree" -> "Reading" -> "Creating" -> "Editing"
-- Structure: ## Overview -> ## Workflow Decision Tree -> ## Step 1 -> ## Step 2...
+1. Choose a delivery folder and template slug. Use a short lowercase hyphenated slug such as `black-stage-pane-cluster`.
+2. Read `references/reference-analysis-protocol.md` and analyze the source icon through that lens.
+3. Read `references/reconstruction-gates.md`, then write a reconstruction prompt that should reproduce the source style without naming a reusable template yet.
+4. Use `codex-image-gen` to generate one or more reconstruction images from the prompt. When a source image is supplied, pass it as a style/reference image and label its role in the prompt.
+5. Compare source and reconstruction with visual inspection and, when useful, `app-icon-gen` reference comparison reports. Repair the analysis and prompt until the reconstruction is style-equivalent or the limitation is documented.
+6. Read `references/template-extraction.md` and extract the reusable style grammar from the successful reconstruction: fixed style constraints, variant axes, app-specific subject slots, conversion flow, and drift guards.
+7. Read `references/migration-tests.md`, then generate at least three migration tests for different app contexts. Use contexts that change the app metaphor while keeping the style family.
+8. Judge whether the migration outputs still feel like the same template. If they diverge, repair the template constraints before continuing.
+9. Read `references/template-output-format.md`, then write the final candidate template Markdown file.
+10. Run `npm --prefix skills/app-icon-template-creator/scripts run template-lint -- <candidate-template.md>`.
+11. For at least one migration output, run the `app-icon-gen` package flow and verification. Use the candidate template's conversion flow as the route. If the package cannot become a complete candidate, revise the template.
 
-**2. Task-Based** (best for tool collections)
-- Works well when the skill offers different operations/capabilities
-- Example: PDF skill with "Quick Start" -> "Merge PDFs" -> "Split PDFs" -> "Extract Text"
-- Structure: ## Overview -> ## Quick Start -> ## Task Category 1 -> ## Task Category 2...
+## Reference Routing
 
-**3. Reference/Guidelines** (best for standards or specifications)
-- Works well for brand guidelines, coding standards, or requirements
-- Example: Brand styling with "Brand Guidelines" -> "Colors" -> "Typography" -> "Features"
-- Structure: ## Overview -> ## Guidelines -> ## Specifications -> ## Usage...
+- `references/reference-analysis-protocol.md`: always read first; defines the image-analysis lens.
+- `references/reconstruction-gates.md`: read before using `codex-image-gen` to reproduce the source style.
+- `references/template-extraction.md`: read after a reconstruction is accepted.
+- `references/migration-tests.md`: read before testing the draft template across multiple app concepts.
+- `references/template-output-format.md`: read before writing or linting the final template.
 
-**4. Capabilities-Based** (best for integrated systems)
-- Works well when the skill provides multiple interrelated features
-- Example: Product Management with "Core Capabilities" -> numbered capability list
-- Structure: ## Overview -> ## Core Capabilities -> ### 1. Feature -> ### 2. Feature...
+## Completion Gate
 
-Patterns can be mixed and matched as needed. Most skills combine patterns (e.g., start with task-based, add workflow for complex operations).
+Complete only when all applicable checks are true:
 
-Delete this entire "Structuring This Skill" section when done - it's just guidance.]
+- A source evidence file exists at the delivery root.
+- `tmp/work/reference-analysis.md` exists and names the style invariants and drift risks.
+- At least one reconstruction output was generated and inspected.
+- Reconstruction is accepted as style-equivalent, or the accepted differences are documented as non-template-critical.
+- At least three migration outputs were generated and inspected.
+- Migration outputs preserve the same design language while changing app-specific subject semantics.
+- The final template contains all required sections from `template-output-format.md`.
+- `template-lint` passes.
+- At least one generated migration candidate has been packaged through `app-icon-gen` and reached `complete_candidate`, or a documented blocker explains why package verification must wait.
 
-## [TODO: Replace with the first main section based on chosen structure]
-
-[TODO: Add content here. See examples in existing skills:
-- Code samples for technical skills
-- Decision trees for complex workflows
-- Concrete examples with realistic user requests
-- References to scripts/templates/references as needed]
-
-## Resources (optional)
-
-Create only the resource directories this skill actually needs. Delete this section if no resources are required.
-
-### scripts/
-Executable code (Python/Bash/etc.) that can be run directly to perform specific operations.
-
-**Examples from other skills:**
-- PDF skill: `fill_fillable_fields.py`, `extract_form_field_info.py` - utilities for PDF manipulation
-- DOCX skill: `document.py`, `utilities.py` - Python modules for document processing
-
-**Appropriate for:** Python scripts, shell scripts, or any executable code that performs automation, data processing, or specific operations.
-
-**Note:** Scripts may be executed without loading into context, but can still be read by Codex for patching or environment adjustments.
-
-### references/
-Documentation and reference material intended to be loaded into context to inform Codex's process and thinking.
-
-**Examples from other skills:**
-- Product management: `communication.md`, `context_building.md` - detailed workflow guides
-- BigQuery: API reference documentation and query examples
-- Finance: Schema documentation, company policies
-
-**Appropriate for:** In-depth documentation, API references, database schemas, comprehensive guides, or any detailed information that Codex should reference while working.
-
-### assets/
-Files not intended to be loaded into context, but rather used within the output Codex produces.
-
-**Examples from other skills:**
-- Brand styling: PowerPoint template files (.pptx), logo files
-- Frontend builder: HTML/React boilerplate project directories
-- Typography: Font files (.ttf, .woff2)
-
-**Appropriate for:** Templates, boilerplate code, document templates, images, icons, fonts, or any files meant to be copied or used in the final output.
-
----
-
-**Not every skill requires all three types of resources.**
+Final response must include the delivery path, final template path, source evidence path, reconstruction outputs inspected, migration outputs inspected, template-lint result, package verification result, and any accepted limitations.
