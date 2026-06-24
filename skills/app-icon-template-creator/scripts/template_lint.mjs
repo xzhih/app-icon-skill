@@ -24,8 +24,6 @@ const requiredHeadings = [
   "## Style Family Template",
   "## Variant Axes",
   "## Template Conversion Flow",
-  "## Reconstruction Evidence",
-  "## Migration Evidence",
   "## Example Instantiation (Not A Default)",
   "## Example Conversion Contract (Adapt After Selection)"
 ];

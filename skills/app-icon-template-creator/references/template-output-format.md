@@ -30,14 +30,6 @@ Expected source-layer mapping:
 
 ...
 
-## Reconstruction Evidence
-
-...
-
-## Migration Evidence
-
-...
-
 ## Example Instantiation (Not A Default)
 
 ```text
@@ -58,8 +50,7 @@ Expected source-layer mapping:
 - `Style Family Template` must use slots for app-specific content.
 - `Variant Axes` must name only safe variations.
 - `Template Conversion Flow` must explain the expected `app-icon-gen` route.
-- `Reconstruction Evidence` must summarize source, accepted reconstruction, and accepted differences.
-- `Migration Evidence` must list at least three tested app concepts and whether they preserved the style.
+- Keep reconstruction and migration evidence in `<delivery>/tmp/work/`, not in the final template Markdown. The final template should stay compatible with `app-icon-gen` semantic image prompt examples.
 - `Example Instantiation` must not become the default subject.
 - `Example Conversion Contract` must contain valid JSON.
 - Negative constraints must be concrete and visual.

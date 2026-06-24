@@ -104,9 +104,11 @@ npx skills@latest add xzhih/app-icon-skill --skill app-icon-template-creator
 | <img src="assets/templates-gallery/black-stage-mark-signal-vault-02__SignalVaultStack.png" width="96" alt="black-stage-mark 模板预览"> | `black-stage-mark` | 高级感安全、开发者工具和高对比几何标记 |
 | <img src="assets/templates-gallery/black-stage-continuous-loop-loopvault-02__LoopVaultBlue.png" width="96" alt="black-stage-continuous-loop 模板预览"> | `black-stage-continuous-loop` | 工具、健身、交接、会员和连续 loop 符号 |
 | <img src="assets/templates-gallery/connected-flow-flat-silver-compact-02__RelayFlowBranch.png" width="96" alt="connected-flow-silver 模板预览"> | `connected-flow-silver` | 自动化、同步、工作流和紧凑连接拓扑 |
+| <img src="assets/templates-gallery/blue-field-cutout-badge-01__RouteGuard.png" width="96" alt="blue-field-cutout-badge 模板预览"> | `blue-field-cutout-badge` | 高饱和色底、白色 badge 和同色切割手势的工具、路线、安全和效率类 icon |
 | <img src="assets/templates-gallery/silver-field-black-mask-catmask-02__CatMaskTwin.png" width="96" alt="silver-field-black-mask 模板预览"> | `silver-field-black-mask` | 伴侣、专注、隐私、身份和抽象 mask icon |
 | <img src="assets/templates-gallery/single-hue-gradient-outlined-mascot-charmbyte-01__CharmByteGhost.png" width="96" alt="single-hue-gradient-outlined-mascot 模板预览"> | `single-hue-gradient-outlined-mascot` | 俏皮 mascot、头像、自定义和消费类 icon |
 | <img src="assets/templates-gallery/single-hue-gradient-soft-white-symbol-emberlite-02__EmberLiteDrop.png" width="96" alt="single-hue-gradient-soft-white-symbol 模板预览"> | `single-hue-gradient-soft-white-symbol` | 温暖、干净、友好、轻量的消费类 icon |
+| <img src="assets/templates-gallery/outlined-friendly-action-mark-01__LeafCue.png" width="96" alt="outlined-friendly-action-mark 模板预览"> | `outlined-friendly-action-mark` | 暖色底、粗黑描边和动态短线的提醒、植物、媒体和轻工具类 icon |
 | <img src="assets/templates-gallery/single-hue-gradient-cropped-silhouette-nighthop-02__NightHopWing.png" width="96" alt="single-hue-gradient-cropped-silhouette 模板预览"> | `single-hue-gradient-cropped-silhouette` | 大胆、高级、神秘或夜间主题剪影 |
 | <img src="assets/templates-gallery/dark-gradient-pale-orbit-cluster-quietseed-02__QuietSeedPlum.png" width="96" alt="dark-gradient-pale-orbit-cluster 模板预览"> | `dark-gradient-pale-orbit-cluster` | 健康、植物护理、睡眠、专注和周期型工具 |
 | <img src="assets/templates-gallery/kinetic-pop-tempostride-ribbon-01__TempoStrideRunner.png" width="96" alt="kinetic-pop 模板预览"> | `kinetic-pop` | 健身、移动、活动和快速行动类产品 |
