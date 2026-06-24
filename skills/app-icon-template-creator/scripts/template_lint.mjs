@@ -30,15 +30,22 @@ const requiredHeadings = [
   "## Example Conversion Contract (Adapt After Selection)"
 ];
 const failures = [];
+const structuralMarkdown = maskFencedBlocks(markdown);
 
-if (!/^# [a-z0-9]+(?:-[a-z0-9]+)*\n/m.test(markdown)) {
+function maskFencedBlocks(source) {
+  return source.replace(/(^|\n)([ \t]*)(`{3,}|~{3,})[^\n]*(?:\n[\s\S]*?(?:\n\2\3[ \t]*(?=\r?\n|$)|$))/g, (match) =>
+    match.replace(/[^\r\n]/g, " ")
+  );
+}
+
+if (!/^# [a-z0-9]+(?:-[a-z0-9]+)*\n/m.test(structuralMarkdown)) {
   failures.push("title must be lowercase hyphen-case");
 }
 
 let lastHeadingIndex = -1;
 for (const heading of requiredHeadings) {
   const escapedHeading = heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const headingMatch = markdown.match(new RegExp(`^${escapedHeading}[ \\t]*\\r?$`, "m"));
+  const headingMatch = structuralMarkdown.match(new RegExp(`^${escapedHeading}[ \\t]*\\r?$`, "m"));
   if (!headingMatch) {
     failures.push(`missing heading: ${heading}`);
     continue;
