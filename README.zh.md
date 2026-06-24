@@ -6,7 +6,7 @@
 
 一个用于设计、生成、打包、修复和验证 App Icon 的 Codex skill 集合，支持需求说明、品牌素材、参考图、SVG、已有 icon 和生成概念图。
 
-这个仓库目前包含 `app-icon-gen`，它是一套以验证为核心的流程，可以把 icon 想法或源素材转成可复用的 app icon package。
+这个仓库目前包含 `app-icon-gen`，它是一套以验证为核心的流程，可以把 icon 想法或源素材转成可复用的 app icon package；也包含 `app-icon-template-creator`，用于把参考 icon 沉淀成可复用的 `app-icon-gen` 风格模板。
 
 ## 包含的 Skills
 
@@ -20,10 +20,15 @@
 - 选中的生成概念图
 - Apple Icon Composer `.icon` 包
 
+### app-icon-template-creator
+
+根据用户提供的参考 icon 创建可复用的 `app-icon-gen` 风格模板。它会先分析参考图的设计语言，再用 `codex-image-gen` 复刻风格，之后用多个不同 app 概念测试模板是否稳定，最后输出带转换规则的候选语义 prompt 模板。
+
 ## 安装
 
 ```bash
 npx skills@latest add xzhih/app-icon-skill --skill app-icon-gen
+npx skills@latest add xzhih/app-icon-skill --skill app-icon-template-creator
 ```
 
 ## 快速开始
@@ -36,6 +41,8 @@ npx skills@latest add xzhih/app-icon-skill --skill app-icon-gen
 使用 $app-icon-gen 把这个 SVG logo 转成经过验证的 app icon package：/path/to/logo.svg
 
 使用 $app-icon-gen 修复并验证这个已有 Icon Composer package：/path/to/MyIcon.icon
+
+使用 $app-icon-template-creator 把这张参考 icon 沉淀成可复用模板。先通过复刻证明风格分析正确，再用三个不同 app 概念测试模板稳定性。
 ```
 
 ## 适用场景
@@ -43,6 +50,7 @@ npx skills@latest add xzhih/app-icon-skill --skill app-icon-gen
 - 把产品需求说明转成完整的 app icon package
 - 将品牌素材、SVG logo 或参考图转换为 icon-ready source
 - 先生成概念图，再重建为干净的分层素材，并保留来源证据
+- 从参考 icon 中提取可复用风格模板，并通过复刻和迁移测试确认稳定性
 - 生成圆角预览图和无圆角 app/source 资产
 - 为 Apple Icon Composer 工作流打包分层素材
 - 使用 side-by-side、overlay 和 diff 报告对比参考图

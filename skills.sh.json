@@ -6,7 +6,8 @@
       "title": "App Icons",
       "description": "Skills for creating, repairing, packaging, and verifying app icons from briefs, references, brand assets, SVGs, logos, and generated concepts.",
       "skills": [
-        "app-icon-gen"
+        "app-icon-gen",
+        "app-icon-template-creator"
       ]
     }
   ]

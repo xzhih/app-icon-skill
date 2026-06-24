@@ -6,7 +6,7 @@
 
 A Codex skill collection for designing, generating, packaging, repairing, and verifying app icons from briefs, brand assets, references, SVGs, existing icons, and generated concepts.
 
-This repository currently ships `app-icon-gen`, a verification-first workflow for turning icon ideas or source assets into reusable app icon packages.
+This repository currently ships `app-icon-gen`, a verification-first workflow for turning icon ideas or source assets into reusable app icon packages, and `app-icon-template-creator`, a workflow for turning reference icons into reusable `app-icon-gen` style templates.
 
 ## Included Skills
 
@@ -20,10 +20,15 @@ Create, repair, package, and verify app icons from:
 - Generated concepts selected for conversion
 - Apple Icon Composer `.icon` bundles
 
+### app-icon-template-creator
+
+Create reusable `app-icon-gen` style templates from reference app icons. It analyzes the source design language, reconstructs the style with `codex-image-gen`, tests whether the style transfers to different app concepts, and writes a candidate semantic prompt template with conversion rules.
+
 ## Install
 
 ```bash
 npx skills@latest add xzhih/app-icon-skill --skill app-icon-gen
+npx skills@latest add xzhih/app-icon-skill --skill app-icon-template-creator
 ```
 
 ## Quick Start
@@ -36,6 +41,8 @@ Use $app-icon-gen to create an app icon package for a finance app named Ledgerly
 Use $app-icon-gen to convert this SVG logo into a verified app icon package: /path/to/logo.svg
 
 Use $app-icon-gen to repair and verify this existing Icon Composer package: /path/to/MyIcon.icon
+
+Use $app-icon-template-creator to turn this reference icon into a reusable app-icon-gen template. First prove the source style with reconstruction, then test the template across three different app concepts.
 ```
 
 ## Use Cases
@@ -43,6 +50,7 @@ Use $app-icon-gen to repair and verify this existing Icon Composer package: /pat
 - Turn a product brief into a complete app icon package
 - Convert brand assets, SVG logos, or reference images into icon-ready sources
 - Generate a concept, rebuild it as clean layers, and keep source evidence
+- Extract a reusable style template from a reference icon after reconstruction and migration tests
 - Produce rounded previews and unrounded app/source assets
 - Package layered assets for Apple Icon Composer workflows
 - Compare a result against a reference with side-by-side, overlay, and diff reports
