@@ -57,9 +57,9 @@ for (const heading of requiredHeadings) {
   lastHeadingIndex = index;
 }
 
-if (!markdown.includes("Expected source-layer mapping:")) {
+if (!structuralMarkdown.includes("Expected source-layer mapping:")) {
   failures.push("missing Expected source-layer mapping section");
-} else if (!/Expected source-layer mapping:\s*\n\s*\n?(?:- .+ -> .+\n?)+/m.test(markdown)) {
+} else if (!/Expected source-layer mapping:\s*\n\s*\n?(?:- .+ -> .+\n?)+/m.test(structuralMarkdown)) {
   failures.push("Expected source-layer mapping must include one or more '- layer -> target' entries");
 }
 
