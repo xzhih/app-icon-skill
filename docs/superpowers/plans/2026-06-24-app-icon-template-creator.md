@@ -47,6 +47,19 @@
 - Do not require pixel-perfect reconstruction of the source icon. The gate is style-equivalent reconstruction: topology, composition, palette grammar, material grammar, and layer grammar must match well enough to support template extraction.
 - Do not copy protected brand identity into reusable templates. The template must abstract style language, not preserve a proprietary logo shape or exact app identity.
 
+## Skill Creator Python Environment
+
+Use this local temporary venv for every `skill-creator` Python script in this plan. The macOS system Python may not provide a `python` executable or PyYAML.
+
+```bash
+SKILL_CREATOR_PY=/tmp/app-icon-skill-validate-venv/bin/python
+if [ ! -x "$SKILL_CREATOR_PY" ]; then
+  python3 -m venv /tmp/app-icon-skill-validate-venv
+  "$SKILL_CREATOR_PY" -m pip install --quiet --upgrade pip
+  "$SKILL_CREATOR_PY" -m pip install --quiet PyYAML
+fi
+```
+
 ## Task 1: Scaffold the New Skill
 
 **Files:**
@@ -60,7 +73,13 @@
 Run:
 
 ```bash
-python /Users/zero/.codex/skills/.system/skill-creator/scripts/init_skill.py app-icon-template-creator --path /Users/zero/code/My/app-icon-skill/skills --resources scripts,references --interface display_name="App Icon Template Creator" --interface short_description="Create reusable app icon style templates from references" --interface default_prompt="Use $app-icon-template-creator to analyze the provided app icon reference, prove the style with reconstruction and migration tests, then write a reusable app-icon-gen template."
+SKILL_CREATOR_PY=/tmp/app-icon-skill-validate-venv/bin/python
+if [ ! -x "$SKILL_CREATOR_PY" ]; then
+  python3 -m venv /tmp/app-icon-skill-validate-venv
+  "$SKILL_CREATOR_PY" -m pip install --quiet --upgrade pip
+  "$SKILL_CREATOR_PY" -m pip install --quiet PyYAML
+fi
+"$SKILL_CREATOR_PY" /Users/zero/.codex/skills/.system/skill-creator/scripts/init_skill.py app-icon-template-creator --path /Users/zero/code/My/app-icon-skill/skills --resources scripts,references --interface display_name="App Icon Template Creator" --interface short_description="Create reusable app icon style templates from references" --interface default_prompt="Use $app-icon-template-creator to analyze the provided app icon reference, prove the style with reconstruction and migration tests, then write a reusable app-icon-gen template."
 ```
 
 Expected:
@@ -170,7 +189,8 @@ Final response must include the delivery path, final template path, source evide
 Run:
 
 ```bash
-python /Users/zero/.codex/skills/.system/skill-creator/scripts/quick_validate.py skills/app-icon-template-creator
+SKILL_CREATOR_PY=/tmp/app-icon-skill-validate-venv/bin/python
+"$SKILL_CREATOR_PY" /Users/zero/.codex/skills/.system/skill-creator/scripts/quick_validate.py skills/app-icon-template-creator
 ```
 
 Expected: validation passes.
@@ -894,7 +914,8 @@ Expected: commit succeeds.
 Run:
 
 ```bash
-python /Users/zero/.codex/skills/.system/skill-creator/scripts/quick_validate.py skills/app-icon-template-creator
+SKILL_CREATOR_PY=/tmp/app-icon-skill-validate-venv/bin/python
+"$SKILL_CREATOR_PY" /Users/zero/.codex/skills/.system/skill-creator/scripts/quick_validate.py skills/app-icon-template-creator
 ```
 
 Expected: validation passes.
@@ -1050,8 +1071,9 @@ Expected: only intended uncommitted files remain, or clean tree if all tasks com
 Run:
 
 ```bash
-python /Users/zero/.codex/skills/.system/skill-creator/scripts/quick_validate.py skills/app-icon-gen
-python /Users/zero/.codex/skills/.system/skill-creator/scripts/quick_validate.py skills/app-icon-template-creator
+SKILL_CREATOR_PY=/tmp/app-icon-skill-validate-venv/bin/python
+"$SKILL_CREATOR_PY" /Users/zero/.codex/skills/.system/skill-creator/scripts/quick_validate.py skills/app-icon-gen
+"$SKILL_CREATOR_PY" /Users/zero/.codex/skills/.system/skill-creator/scripts/quick_validate.py skills/app-icon-template-creator
 ```
 
 Expected: both validations pass.
