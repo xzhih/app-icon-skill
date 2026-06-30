@@ -27,3 +27,6 @@ coverage/
 tests/
 
 docs/superpowers
+
+# Local worktrees
+.worktrees/
