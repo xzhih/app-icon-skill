@@ -1,5 +1,7 @@
 {
   "name": "MaterialChainBase",
+  "target_platforms": ["iOS", "iPadOS", "macOS", "watchOS"],
+  "deliverable_type": "icon-composer-package",
   "source_reference": "synthetic material-style chain mark example",
   "brief": "Demonstrate how to handle a glass/material-looking reference while keeping Icon Composer imports as clean base layers.",
   "semantic_review": {

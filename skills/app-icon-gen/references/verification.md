@@ -68,12 +68,12 @@ Interpretation:
 - `package-verification.json.reference_comparison.local_samples`: 3x3 local window diagnostics for repair guidance.
 - `package-verification.json.reference_comparison.local_sample_gate`: hard guard for severe 3x3 sample mismatches that indicate position, scale, or shape drift hidden by the full-image mean.
 - `shape-facts.json`: optional read-only structure diagnostics for same-canvas reference/candidate PNGs. It reports component count, edge-touching artifacts, large holes/cutouts, bbox/centroid, scanline interval drift, and a short `comparison.summary`. Use it to reject or localize shape repairs, not to approve completion.
-- `package-verification.json.outcome`: normalized result state that combines pixel gates, local sample gates, semantic review, route choice, asset format, and warnings.
-- `package-verification.json.outcome.completion_status`: completion classifier. Use `complete_candidate` only when all required checks pass without pending review; treat `review_required`, `needs_route_decision`, and `needs_repair` as unfinished unless explicitly deferred.
+- `package-verification.json.outcome`: generic source-asset route and pixel evidence. A generic report does not carry publication, native-package, or platform-render completion states.
+- `package-verification.json.apple_adapter`: present only for a requested Apple package. Its export evidence is checked only when it exists; absent Apple output is not a failure for generic icons.
 - `geometry-polish-report.json`: optional pre-regeneration report for a polished SVG candidate. It only proves bounded rendered drift from the previous SVG; it does not replace source-analysis review, side-by-side/overlay/diff inspection, or final package verification.
 - `style-report.json.semantic_review`: agent-recorded identity judgment for brand marks, letter marks, existing app icons, typography, or other semantic symbols. This is a completion boundary, not an automated pixel metric.
 - `style-report.json.source_analysis`: required source contract for identity-sensitive approximations. Missing source analysis on a medium/high-risk or non-exact semantic review routes the package to `source_analysis_missing`.
-- `visual-review.json`: optional external visual decision. When present with a rejected decision, it overrides numeric success and routes the package to `visual_review_rejected`. Rejected spellings include `rejected`, `not-candidate`, `redesign-needed`, `needs-source-vector`, and `needs-repair`.
+- `visual-review.json`: required visual decision before completion. It must record an accepted `decision`, a non-empty `reviewer`, non-empty `evidence`, and non-empty `notes`. When Apple renders were reviewed, it must also list every generated platform in `platforms_inspected` and every exact file path in `renders_inspected`. A main-agent acceptance is sufficient only for low-risk original concepts; identity-sensitive, accepted-approximation, and PNG-fallback routes require user, human, or independent acceptance. A rejected decision overrides numeric success and routes the package to `visual_review_rejected`. Rejected spellings include `rejected`, `not-candidate`, `redesign-needed`, `needs-source-vector`, and `needs-repair`.
 
 Reference-driven targets:
 
@@ -89,11 +89,11 @@ For rendered Icon Composer/platform references, stop chasing `<10` when all of t
 - `local_sample_gate.status` is `"ok"`
 - side-by-side and overlay show the main geometry, scale, spacing, and layer order are close
 - `.icon/Assets` are clean SVG/base layers or justified clean PNG layers
-- `svg_material_warnings` and `png_layer_hygiene` are empty
+- `svg_material_warnings` and package `warnings` are empty; every `png_layer_hygiene` entry passes edge/residue checks (the array itself may be non-empty for clean PNG assets)
 - the remaining diff is mostly glass, bevel, glow, shadow, edge lighting, or renderer shading
 - the next likely "improvement" would add fake material, dirty PNG, source-cut residue, or worse semantics
 
-At that point, classify the package with a looser semantic target such as `--max-mean-delta 15`, keep `completion_status` as `review_required` unless acceptance evidence exists, and record the strict-pixel miss as a material handoff instead of continuing the loop.
+At that point, classify the result with a looser semantic target such as `--max-mean-delta 15` and record the strict-pixel miss as a material handoff instead of continuing the loop.
 
 For strict reference reproduction, iterate until mean delta is `< 10`, `visual_delta_gate.status` is `"ok"`, and `local_sample_gate.status` is `"ok"`, then inspect the side-by-side image, overlay, diff, diagnostics, and local samples before claiming visual closeness. Fix geometry/proportion drift first, then color/background, then shadow/glow/material differences. Do not chase material deltas by baking Liquid Glass highlights, bevels, blur, or shadows into `.icon/Assets` SVGs; keep source SVGs semantic or deliberately switch only the affected layer to PNG when SVG cannot preserve the required identity. For loose style exploration without a concrete reference target, reference comparison remains optional and should not become the main success criterion.
 
@@ -111,9 +111,9 @@ Numeric pass is also not enough for simple explicit components. For dots, rounde
 
 Geometry audit is not enough for smooth symbolic marks. For loops, chain links, knots, ribbons, mascot silhouettes, and brand-like contours, inspect `reference-side-by-side.png` for curve rhythm, mass consistency, terminal shape, and negative-space likeness. A path can have low command count, no meaningful micro-segments, and still look hand-drawn because the visual shape model is wrong. Treat that as `needs_repair` even when package structure, SVG material checks, and local samples pass.
 
-For component-level bitmap vectorization, a strict numeric pass proves only that the locally traced component paths match the supplied bitmap preview. It does not prove official/source-vector brand identity. Keep the package in `visually-close` or `review_required` unless the user, a human, or an independent reviewer accepts the semantic approximation. A low-risk generated concept with no external brand identity may be `exact-enough` when the traced SVG preserves the selected concept, passes geometry/reference/asset gates, and records that basis in `source_analysis` and `semantic_review`. Still require clean SVG assets, `geometry-audit` without meaningful path-noise warnings, `svg_material_warnings` empty, `png_layer_hygiene` empty, side-by-side/overlay/diff inspection, and `source_analysis.components[]` coverage for every traced component.
+For component-level bitmap vectorization, a strict numeric pass proves only that the locally traced component paths match the supplied bitmap preview. It does not prove official/source-vector brand identity. Keep the package in `visually-close` or `review_required` unless the user, a human, or an independent reviewer accepts the semantic approximation. A low-risk generated concept with no external brand identity may be `exact-enough` when the traced SVG preserves the selected concept, passes geometry/reference/asset gates, and records that basis in `source_analysis` and `semantic_review`. Still require clean SVG assets, `geometry-audit` without meaningful path-noise warnings, `svg_material_warnings` empty, all `png_layer_hygiene` entries passing, side-by-side/overlay/diff inspection, and `source_analysis.components[]` coverage for every traced component.
 
-If `svg_material_warnings` is non-empty, do not claim completion from a numeric pass. Inspect the listed assets and either remove the material expression from the imported foreground SVG or record explicit reviewed acceptance for the exception. Typical repairs are removing highlight strokes, deleting opacity overlays, flattening bevel/glow/shadow helpers into the base silhouette, and leaving Liquid Glass/refraction/specular behavior to Icon Composer.
+If `svg_material_warnings` is non-empty, do not claim completion from a numeric pass. Remove the material expression from the imported foreground SVG. Typical repairs are removing highlight strokes, deleting opacity overlays, flattening bevel/glow/shadow helpers into the base silhouette, and leaving Liquid Glass/refraction/specular behavior to Icon Composer.
 
 For Icon Composer semantic remakes, interpret `10-20` mean delta as a review range, not an automatic failure, when all of these are true:
 
@@ -183,7 +183,7 @@ For multiple generated icons, run:
 npm --prefix scripts run summarize-run -- --root "${PWD}/build/icon-run" --out "${PWD}/build/icon-run-summary.json"
 ```
 
-Use `counts.completion_status`, `counts.route_status`, `counts.source_contract`, `counts.visual_decision`, and each row's `recommended_action` to decide the next repair batch. Do not use `counts.status.ok` as a completion count when any row has `review_required: true`, missing source contracts, or rejected visual decisions.
+Use `counts.route_status`, `counts.source_contract`, `counts.visual_decision`, and each row's `recommended_action` to decide the next repair batch. Do not use `counts.status.ok` as a completion count when any row has `review_required: true`, missing source contracts, or rejected visual decisions.
 
 Also read `run_red_flags`. If it contains `png_fallback_dominates_run`, `png_assets_dominate_run`, or `pixel_ok_but_review_required`, the batch must not be reported as complete until route review proves the PNGs are clean authored assets or accepted raster fallbacks. Treat it as evidence for route decisions, SVG redraw, source-vector requests, or explicit user acceptance.
 
@@ -336,7 +336,10 @@ Check:
 - `.icon` bundle name is UpperCamelCase
 - `style-report.json.preview_svg` and `preview_png` exist and are the rounded local visual contract
 - `style-report.json.app_svg` and `app_png` exist and are unrounded app/source canvas outputs
-- `style-report.json.apple_exports` records `"generated"` with `apple/` file paths, or `"skipped"` with a reason; do not fail package verification only because Apple exports are skipped
+- `generated_files_manifest_validation.status` is `valid`; `generated_files` is the normalized leaf ownership manifest, and `generated_directories` is derived from those leaves rather than trusted for recursive deletion
+- `style-report.json.apple_exports` records `"generated"` with requested profiles and exact `apple/` paths, or `"skipped"` with a reason. iOS/macOS exports are six 1024px appearance variants; watchOS is one 1088px Default export. `source-package` uses the skip reason `not-requested-for-source-package` and reports `platform_render_not_requested`; other skipped exports report `platform_review_pending` without failing the structural package.
+- `apple_exports_validation` confirms the reported platform/profile/rendition matrix, PNG readability, and dimensions. Missing, extra, corrupt, or wrong-size rendered files are package failures and report `platform_render_invalid`.
+- when Apple exports are valid, inspect every exact file and record both `visual-review.json.platforms_inspected` and `visual-review.json.renders_inspected`; keep that evidence with the optional Apple adapter
 - if a user source, reference, or generated concept drove the package, exactly one selected root `.origin.png` or `.origin.svg` exists as source evidence, while unselected candidates stay under `tmp/work/`
 - app/source outputs do not contain the preview clipping mask
 - source `layers/*.svg` or `layers/*.png` are in bottom-to-top visual order, while `.icon/icon.json.groups[].layers` is in front-to-back Icon Composer display order so overlapping foreground layers render correctly
@@ -354,7 +357,7 @@ Check:
 - a marked complex background cannot be the only imported asset; one full-canvas rendered PNG is a baseline snapshot, not a layered Icon Composer composition
 - no imported `.icon/Assets/*.svg` contains `<text>`, `<image>`, filters, masks, clip paths, `foreignObject`, `script`, external hrefs, or full-canvas rounded app masks
 - imported `.icon/Assets/*.svg` do not contain baked Liquid Glass/material simulation such as highlight strokes, bevel strokes, blur, shadow filters, or decorative edge glints
-- `package-verification.json.svg_material_warnings` is empty, or the package is kept in review while those imported-SVG material risks are repaired or explicitly accepted
+- `package-verification.json.svg_material_warnings` is empty; imported-SVG material risks must be repaired before completion
 - any accepted geometry polish has a `geometry-polish-report.json` showing `"decision": "accepted"` and the regenerated package still passes source-analysis, side-by-side/overlay/diff, local sample, and SVG material checks
 - any local source SVG that contains `<text>` maps to a PNG `.icon/Assets` entry and records `text_rendering.font_family` plus `text_rendering.render_method`
 - embedded bitmap sources are emitted as `layers/*.png` and map to a PNG `.icon/Assets` entry
@@ -362,15 +365,15 @@ Check:
 - when a layer spec uses `composer.format: "png"`, only that layer's `.icon/Assets` entry switches to PNG; source evidence remains in `layers/` as SVG for text/vector sources or PNG for embedded bitmap sources
 - bitmap fallback layers made from light-background artwork have clean alpha matte sources, not white-contaminated transparent pixels
 - foreground PNG fallback assets have clean transparent bounds; `package-verification.json.png_layer_hygiene` has no failures, and the agent inspected the PNG layer itself for background residue
-- `package-verification.json.warnings` has been reviewed and any hard-opaque or rectangular-residue PNG fallback warning has been resolved or explicitly accepted
+- `package-verification.json.warnings` is empty; hard-opaque or rectangular-residue PNG fallback warnings must be resolved before completion
 - selected `png-fallback` routes have an accepted human or independent `visual-review.json` before being treated as complete
 - strict reference-driven work includes `reference-side-by-side.png`, `reference-overlay.png`, `reference-diff.png`, a `reference_comparison.status` of `"compared"`, a passing `max_mean_delta` target, `visual_delta_gate.status: "ok"`, and `local_sample_gate.status: "ok"` when the reference is the same size as the generated icon
 - smooth symbolic SVGs have been inspected for hand-drawn appearance, inconsistent curve rhythm, width drift, terminal drift, and wrong negative-space structure; a clean `geometry-audit` is not sufficient
 - accepted Icon Composer semantic remakes explicitly record the strict pixel target as deferred/accepted, preserve the user-approved SVG/PNG route, and do not promote a lower-delta repair that looks worse
 - brand/text/symbol reproduction includes `style-report.json.semantic_review` with an honest fidelity status; do not call an approximation exact just because the numeric gates pass
 - `package-verification.json` reports `status: "ok"`
-- `package-verification.json.outcome.completion_status` reports `"complete_candidate"`; if the package is structurally valid but `review_required`, record the accepted tradeoff or run another repair/review pass
-- `package-verification.json.visual_review` is absent, accepted, or repaired; rejected visual reviews are blockers even when pixels pass
+- `package-verification.json.outcome.review_required` is the verification gate; do not claim completion while it is `true`
+- `package-verification.json.visual_review` records an accepted applicable reviewer decision; rejected or missing visual acceptance is a blocker even when pixels pass
+- optional Apple renders remain export evidence, not a separate platform-completion state machine
 
 Do not generate `preview.html` for normal output.
-- `icon.json` uses a light automatic fill and Icon Composer glass/translucency settings

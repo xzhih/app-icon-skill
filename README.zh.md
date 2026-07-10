@@ -4,7 +4,7 @@
 
 [English](README.md) | **简体中文**
 
-一个用于设计、生成、打包、修复和验证 App Icon 的 Codex skill 集合，支持需求说明、品牌素材、参考图、SVG、已有 icon 和生成概念图。
+一个用于设计、生成、打包、修复和验证全平台 App Icon 的 Codex skill 集合，支持需求说明、品牌素材、参考图、SVG、已有 icon 和生成概念图。
 
 这个仓库目前包含 `app-icon-gen`，它是一套以验证为核心的流程，可以把 icon 想法或源素材转成可复用的 app icon package；也包含 `app-icon-template-creator`，用于把参考 icon 沉淀成可复用的 `app-icon-gen` 风格模板。
 
@@ -18,11 +18,11 @@
 - 品牌标记、logo、SVG 和文字素材
 - 参考图、截图或已有 app icon
 - 选中的生成概念图
-- Apple Icon Composer `.icon` 包
+- 可选的 Apple Icon Composer `.icon` 包
 
 ### app-icon-template-creator
 
-根据用户提供的参考 icon 创建可复用的 `app-icon-gen` 风格模板。它会先分析参考图的设计语言，再用 `codex-image-gen` 复刻风格，之后用多个不同 app 概念测试模板是否稳定，最后输出带转换规则的候选语义 prompt 模板。
+根据用户提供的参考 icon 创建可复用的 `app-icon-gen` 风格模板。它会先分析参考图的设计语言，再用当前可用的栅格图片生成 skill 复刻风格，之后用多个不同 app 概念测试模板是否稳定，最后输出带转换规则的候选语义 prompt 模板。
 
 ## 安装
 
@@ -30,6 +30,8 @@
 npx skills@latest add xzhih/app-icon-skill --skill app-icon-gen
 npx skills@latest add xzhih/app-icon-skill --skill app-icon-template-creator
 ```
+
+`app-icon-template-creator` 同时依赖 `app-icon-gen` 和可用的栅格图片生成 skill。创建模板时请安装仓库中的两个 skills。
 
 ## 快速开始
 
@@ -66,14 +68,16 @@ npx skills@latest add xzhih/app-icon-skill --skill app-icon-template-creator
 - 生成概念图或选中的候选图
 - 已有 `.icon` 包或 app icon 文件夹
 
+`app-icon-gen` 会先为用户指定的平台生成通用分层 SVG/PNG icon 源产物。iOS、iPadOS、macOS 和 watchOS 可按需启用 Apple Icon Composer 适配器。Android、Windows、Web、tvOS 或 visionOS 的原生包必须在已有专用适配器时才可宣称交付。
+
 ## 产出内容
 
 - 圆角预览 SVG/PNG
 - 无圆角 app/source SVG/PNG
 - 适用时保留 `.origin.png` 或 `.origin.svg` 来源证据
 - 分层 SVG/PNG 素材
-- Apple Icon Composer `.icon` 包
-- macOS 且 Icon Composer 可用时导出 Apple 渲染 PNG
+- 可选的 Apple Icon Composer `.icon` 包
+- macOS 且 Icon Composer 可用时可选导出 Apple 渲染 PNG
 - 验证报告、side-by-side 对比图、overlay 和 diff
 
 ## 以验证为核心的流程
@@ -87,7 +91,7 @@ npx skills@latest add xzhih/app-icon-skill --skill app-icon-template-creator
 - 将选中的源素材或生成概念图保留为根目录来源证据
 - 分别生成圆角预览资产和无圆角 app/source 资产
 - 按从底到顶的视觉顺序保留可编辑 layers
-- 构建 Icon Composer `.icon` 包，而不是只导出一张扁平 PNG
+- 将通用源资产作为主交付；仅在请求 Apple 输出时构建 Icon Composer `.icon` 包
 - 运行 package verification，并在 `tmp/reports/` 中记录结构化报告
 - 存在参考图时，生成 side-by-side、overlay 和 diff 证据
 - 在接受结果前检查几何、材质警告、PNG layer hygiene 和局部视觉偏差

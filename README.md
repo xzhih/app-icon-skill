@@ -4,7 +4,7 @@
 
 **English** | [简体中文](README.zh.md)
 
-A Codex skill collection for designing, generating, packaging, repairing, and verifying app icons from briefs, brand assets, references, SVGs, existing icons, and generated concepts.
+A Codex skill collection for designing, generating, packaging, repairing, and verifying app icons for any platform from briefs, brand assets, references, SVGs, existing icons, and generated concepts.
 
 This repository currently ships `app-icon-gen`, a verification-first workflow for turning icon ideas or source assets into reusable app icon packages, and `app-icon-template-creator`, a workflow for turning reference icons into reusable `app-icon-gen` style templates.
 
@@ -18,11 +18,11 @@ Create, repair, package, and verify app icons from:
 - Brand marks, logos, SVGs, and text assets
 - Reference images, screenshots, or existing app icons
 - Generated concepts selected for conversion
-- Apple Icon Composer `.icon` bundles
+- Optional Apple Icon Composer `.icon` bundles
 
 ### app-icon-template-creator
 
-Create reusable `app-icon-gen` style templates from reference app icons. It analyzes the source design language, reconstructs the style with `codex-image-gen`, tests whether the style transfers to different app concepts, and writes a candidate semantic prompt template with conversion rules.
+Create reusable `app-icon-gen` style templates from reference app icons. It analyzes the source design language, reconstructs the style with an available raster image-generation skill, tests whether the style transfers to different app concepts, and writes a candidate semantic prompt template with conversion rules.
 
 ## Install
 
@@ -30,6 +30,8 @@ Create reusable `app-icon-gen` style templates from reference app icons. It anal
 npx skills@latest add xzhih/app-icon-skill --skill app-icon-gen
 npx skills@latest add xzhih/app-icon-skill --skill app-icon-template-creator
 ```
+
+`app-icon-template-creator` also requires `app-icon-gen` and an available raster image-generation skill. Install both repository skills when creating templates.
 
 ## Quick Start
 
@@ -66,14 +68,16 @@ You can provide as much or as little as you have:
 - Generated concepts or selected candidate images
 - Existing `.icon` bundles or app icon folders
 
+`app-icon-gen` always produces generic layered SVG/PNG icon source assets for the requested platforms. Apple Icon Composer is an optional adapter for iOS, iPadOS, macOS, and watchOS. Ask the user before claiming a native Android, Windows, Web, tvOS, or visionOS package unless a dedicated adapter is available.
+
 ## Outputs
 
 - Rounded preview SVG/PNG assets
 - Unrounded app/source SVG/PNG assets
 - Source evidence as `.origin.png` or `.origin.svg` when applicable
 - Layered SVG/PNG assets
-- Apple Icon Composer `.icon` packages
-- Apple-rendered PNG exports on macOS when Icon Composer is available
+- Optional Apple Icon Composer `.icon` packages
+- Optional Apple-rendered PNG exports on macOS when Icon Composer is available
 - Verification reports, side-by-side comparisons, overlays, and diffs
 
 ## Verification-first Workflow
@@ -87,7 +91,7 @@ The verification path is built into the package flow:
 - Preserve the selected source or generated concept as root-level origin evidence
 - Generate rounded preview assets separately from unrounded app/source assets
 - Keep editable layers in bottom-to-top visual order
-- Build an Icon Composer `.icon` package instead of only exporting a flat PNG
+- Keep generic source assets as the primary deliverable; add an Icon Composer `.icon` package only when Apple output is requested
 - Run package verification and record structured reports under `tmp/reports/`
 - When a reference exists, generate side-by-side, overlay, and diff evidence
 - Inspect geometry, material warnings, PNG layer hygiene, and local visual drift before accepting the result

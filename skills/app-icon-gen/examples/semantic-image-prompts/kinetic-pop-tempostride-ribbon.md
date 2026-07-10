@@ -109,6 +109,10 @@ No text, watermark, speed-line clutter, motion blur, or extra symbols.
     "canvas": {
       "size": 1024,
       "composition_anchor": "center",
+      "subject_scale": {
+        "width_pct": [0.58, 0.7],
+        "height_pct": [0.55, 0.68]
+      },
       "safe_area": {
         "x": [160, 864],
         "y": [150, 860]

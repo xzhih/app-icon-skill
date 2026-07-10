@@ -2,6 +2,9 @@
   "name": "app-icon-gen-scripts",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "author-icon": "node author_icon.mjs",
     "clean-sticker-matte": "node clean_sticker_matte.mjs",
@@ -13,7 +16,8 @@
     "prepare-foreground-layer": "node prepare_foreground_layer.mjs",
     "shape-facts": "node shape_facts.mjs",
     "summarize-run": "node summarize_icon_run.mjs",
-    "verify": "node verify_icon_package.mjs"
+    "verify": "node verify_icon_package.mjs",
+    "test": "node --test ../../../tests/app-icon-gen/*.test.mjs"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",

@@ -64,7 +64,7 @@ Symptoms:
 - output feels copied instead of inspired
 - layer geometry is too detailed to edit comfortably
 
-Action: simplify the forms and preserve only the design language: folded ribbon structure, sparse geometry, calm background, and refined gradients.
+Action for a loose style/taste reference: simplify the forms and preserve only the transferable design language, such as folded ribbon structure, sparse geometry, calm background, and refined gradients. Do not apply this advice to a user-owned brand mark or existing app icon: there, preserve identity-defining silhouette, spacing, negative space, color role, and typography unless the user explicitly asks for redesign.
 
 ## Layer Package Becomes Raster-Like
 
@@ -87,7 +87,7 @@ Symptoms:
 - reference mean delta is below `10` for most or all icons
 - Icon Composer Liquid Glass shows rectangular crop seams, hard matte edges, doubled lighting, dirty slices, or source-background residue
 - the package uses source-cut PNG foregrounds or complex background plates to match a rendered reference
-- `completion_status` is `review_required`, but the result was treated as complete because `status` is `ok`
+- `review_required` is true, but the result was treated as complete because `status` is `ok`
 
 Action: treat the dirty source-cut PNG route as visually rejected. Keep the pixel-perfect output only as evidence. Rebuild the affected icons in `icon-composer-semantic` mode with SVG/base foreground shapes or clean authored PNG layers, plus Icon Composer fill/material handoff. Do not continue optimizing a contaminated PNG cutout to improve diff.
 
@@ -379,7 +379,7 @@ Symptoms:
 - previous unrelated files disappear
 - generated files overwrite user-managed artifacts
 
-Action: stop and choose a dedicated generated output directory before running generation. `author-icon` refreshes the output directory contents directly.
+Action: stop and choose a dedicated generated output directory before running generation. On a verified owned output, `author-icon` refreshes only manifest-owned leaf files and prunes only directories that become empty.
 
 ## Generic Skill Becomes A One-Off Fixture
 

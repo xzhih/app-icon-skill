@@ -29,6 +29,8 @@ Then choose the lightest route that can produce a real package:
 - `direct-authored-package`: no source artwork exists or image generation is unavailable; author a clean semantic icon directly from app context.
 - `icon-composer-refinement`: user supplied `.icon` output, Icon Composer screenshots, or Composer-specific problems; inspect bundle/layers/fill first, then repair the spec/package.
 
+Before authoring, state any known delivery boundary in the spec. `target_platforms` is optional metadata and accepts any non-empty platform labels. Generate generic source assets first. Add `deliverable_type: "icon-composer-package"` or an Apple target only when the user requests the Apple adapter; do not silently present its `.icon` output as an Android, Windows, Web, tvOS, or visionOS native package. Ask before a dedicated platform adapter is needed.
+
 Do not ask a setup questionnaire just because the user says "generate app icon". Ask only when the app identity, brand direction, or concept selection cannot be inferred safely.
 
 When a supplied reference, source vector, or generated concept drives the package, copy the selected source evidence to `<delivery>/<delivery-name>.origin.png` or `<delivery>/<delivery-name>.origin.svg`. Keep only the selected evidence file at the delivery root; keep unused candidates and repair inputs under `<delivery>/tmp/work/`. The `.origin.*` file is for provenance and review only, never an Icon Composer import asset.
@@ -106,7 +108,7 @@ Style source rules:
 - for loose style references, match the design language rather than exact path coordinates
 - for user-owned marks or existing app icons, keep the recognizable silhouette and spacing unless the user asks for redesign
 - for identity-sensitive marks, verify continuous strokes, distinctive terminals, negative space, spacing rhythm, and letterform/logo semantics; do not treat low mean delta as proof of identity
-- preserve the idea of few large layers and Apple-platform background treatment
+- preserve the idea of few large layers and platform-neutral background treatment
 - keep SVG paths editable and simple
 - if a bitmap trace leaves visible stair-step edges, excessive commands, or many micro-segments on a smooth identity mark, treat it as a route failure and switch to owned source vector, semantic redraw, clean PNG fallback, or explicit accepted approximation
 - if a hand-authored SVG path fails `visual_delta_gate` but the reference has a clean separable silhouette, do not switch directly to PNG; run the component-level traced SVG route first, then compare geometry audit plus side-by-side/overlay/diff evidence

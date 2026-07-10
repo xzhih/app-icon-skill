@@ -20,6 +20,7 @@ Apple describes Icon Composer as a tool for creating layered Liquid Glass icons 
 The WWDC25 Icon Composer session adds practical export rules:
 
 - Use a 1024px canvas for iPhone, iPad, and Mac artwork.
+- Keep the shared `author-icon`/Icon Composer source canvas at 1024px. The delivered watchOS render is a 1088px circle in the Default appearance only; `ictool` performs that platform export. Do not set a watch-only author spec to a 1088px source canvas, and do not treat iOS/macOS dark, tinted, or clear exports as watchOS deliverables. Inspect the circular crop separately and avoid a solid black full-canvas background that visually disappears into the watch display/bezel.
 - Design with layers; each layer is a Z-depth step, with the background at the bottom and foreground layers stacked above it.
 - Export source layers as SVG when the artwork is flat/vector-friendly.
 - Keep source art flat, opaque, and easy to control; add blur, shadow, specular, opacity, translucency, and glass behavior inside Icon Composer instead of baking them into source SVGs.
@@ -39,8 +40,8 @@ The related app-icon design session emphasizes simpler frontal artwork, bolder s
 - In delivery layout, put `<delivery-name>.preview.svg`, `<delivery-name>.preview.png`, `<delivery-name>.svg`, `<delivery-name>.png`, optional source evidence `<delivery-name>.origin.png` or `<delivery-name>.origin.svg`, root `layers/*.svg` or `layers/*.png`, root `<IconName>.icon/`, optional `apple/` rendered products, `tmp/reports/style-report.json`, and `tmp/README.md` under the delivery root.
 - Put only Icon Composer import assets and `icon.json` inside the UpperCamelCase `.icon` bundle.
 - Use `*.preview.*` for rounded review/presentation and reference diff. Use the plain root `.svg`/`.png` pair for the unrounded source/app canvas. Use `*.origin.*` only for the selected source/reference/generated concept evidence; do not import it into `.icon/Assets`.
-- On macOS, when Icon Composer.app's bundled `ictool` exists, `author-icon` exports rendered 1024px PNG products under `apple/<platform>/<rendition>.png`. Platforms are `iOS`, `macOS`, and `watchOS`; renditions are `Default`, `Dark`, `TintedLight`, `TintedDark`, `ClearLight`, and `ClearDark`. Use `tint-color 0.25` and `tint-strength 0.75` for the tinted renditions.
-- Treat `apple/` as rendered product output, not as package validation evidence. Absence of `apple/` on non-macOS machines or machines without Icon Composer.app's `ictool` is expected.
+- On macOS, when Icon Composer.app's bundled `ictool` exists, `author-icon` exports only the requested platform profiles under `apple/`: iOS and macOS receive 1024px `Default`, `Dark`, `TintedLight`, `TintedDark`, `ClearLight`, and `ClearDark` products; watchOS receives one 1088px `Default` product. `iPadOS` uses the iOS export profile. Use `tint-color 0.25` and `tint-strength 0.75` for iOS/macOS tinted renditions.
+- Treat `apple/` as rendered product output that still needs visual inspection, not as proof of app integration or publication readiness. Absence of `apple/` on non-macOS machines or machines without Icon Composer.app's `ictool` is expected and should produce `platform_review_pending`, not a structural package failure.
 - Omit `preview.html`.
 - Do not emit `<text>` in `.icon/Assets/*.svg`. A local source SVG may contain `<text>` only when that layer is rendered to PNG before Icon Composer import.
 - Do not emit `<image>` in `.icon/Assets/*.svg`. Render embedded-image layers to PNG before Icon Composer import.
@@ -245,17 +246,33 @@ groups[].layers[].fill
 groups[].layers[].fill-specializations
 groups[].layers[].glass
 groups[].layers[].glass-specializations
+groups[].layers[].opacity
+groups[].layers[].opacity-specializations
 groups[].blend-mode
+groups[].blend-mode-specializations
 groups[].hidden
 groups[].blur-material
+groups[].blur-material-specializations
 groups[].lighting
 groups[].refractivity
 groups[].shadow
 groups[].translucency
+groups[].opacity
+groups[].opacity-specializations
+groups[].specular
 groups[].specular-specializations
 groups[].translucency-specializations
 supported-platforms
 ```
+
+Use the advanced fields only for an explicit material or appearance requirement. The author accepts the system-observed rules below and otherwise keeps the conservative defaults:
+
+- Specializations accept one default entry as `{ "value": ... }`, plus at most one each of `"dark"` and `"tinted"`. Do not invent an `appearance` name.
+- `blend-mode` and its specializations are one of `normal`, `multiply`, `screen`, `plus-lighter`, or `plus-darker`.
+- `opacity`, `blur-material`, and `translucency.value` are in `[0, 1]`; `refractivity.strength` is in `[-1, 1]`; `refractivity.depth` is in `[0, 1]`.
+- `specular` is `true`, `false`, `"inside"`, or `"outside"`. `shadow.kind` is `neutral` or `none`, with opacity in `[0, 1]`.
+- `lighting` is `individual` or `combined`. `position` is `{ "scale": positive-number, "translation-in-points": [x, y] }`.
+- `features` is a unique subset of `refractivity` and `specular-location`. `supported-platforms` uses `{ "circles": ["watchOS"], "squares": "shared" }`.
 
 Locally observed Icon Composer 2.0 saved this useful group-level Liquid Glass preset for a blue continuous-loop icon:
 

@@ -24,14 +24,16 @@ When a direction rejects "holes" or asks for opaque overlays, read that as image
 | `connected-flow` | medium | AI, automation, sync, collaboration, data flow | compact topology-first connector, preferably one foreground SVG path | copied reference silhouette, three-node arch lock-in, shadowed holes, tiny circuit diagrams |
 | `kinetic-pop` | medium | fitness, sports, mobility, events, fast actions | solid or same-hue gradient fill plus one pure-white diagonal symbol | motion blur, speed-line clutter, multi-hue gradient, pale low-contrast background |
 | `connected-flow-silver` | medium | premium workflow, sync, handoff, and automation apps | satin silver fill plus one compact foreground connector | dirty gray background, oversized foreground, inner shadow |
+| `blue-field-cutout-badge` | high | utilities, route tools, security, health notes, productivity | saturated solid fill, one white geometric badge, one same-color action cut | copied badge, document tab, letter, complex zigzag, gradients |
 | `silver-field-black-mask` | high | premium companion, focus, privacy, calm helper, identity marks | silver-white fill, one large black abstract mask, 1-2 white overlay features | fur, mouth, whiskers, outlines, shadows, bevel |
+| `outlined-friendly-action-mark` | high | reminders, plant care, creative actions, communication, consumer utilities | warm off-white fill, one heavy near-black base, saturated inset, 2-4 rounded accents | black corners, thin stroke, face, sticker border, gradients |
 | `single-hue-gradient-outlined-mascot` | high | playful mascot, avatar, pet, customization, consumer identity | restrained single-hue gradient, black backing silhouette, white inset mascot, black overlay details | neon gradient, rainbow, two-color split, stroke-only outline, anatomy detail |
 | `single-hue-gradient-soft-white-symbol` | high | warm consumer apps, streaks, mood, wellness, lightweight utilities, friendly identity marks | restrained single-hue gradient, one soft white rounded symbol, optional background-colored overlay details | black outline, sticker border, shadow, bevel, plastic shine, true holes |
 | `single-hue-gradient-cropped-silhouette` | high | bold companion, night, privacy, focus, pet, identity, mysterious utility icons | restrained single-hue gradient, oversized cropped near-black silhouette, optional rear echo, one white overlay feature | complete portrait, fur, anatomy, outline, shadow, bevel |
 | `dark-gradient-pale-orbit-cluster` | high | calm wellness, plant-care, sleep, focus, habit, or cyclical utility icons | solid or same-hue gradient field, 5-7 independent pure black/white capsule/seed layers, optional background-colored center overlay | literal flower illustration, stem, center pollen, glow, blur, shadow, true holes, cream foreground |
 | `organic-blob-mark` | high | lightweight identity marks, mapping, ideas, soft utilities | solid or same-hue field plus one pure black/white organic path and optional dot | splatter, paw print, thin connectors, tinted foreground |
 | `souvenir-decal-stickers` | medium | playful collection, cafe, music, maker, travel, memory, and tag/pin apps | pale gray-blue surface plus 2-3 small die-cut sticker groups | fixed travel subjects, oversized sticker collage, handle/title text |
-| `flat-color-rounded-pane-cluster` | medium-low | camera, video, filter, music, creative tools | black stage plus 6-7 separable smooth rounded slender curved solid-color panes | waveform, equalizer, stacked waves, triangular tiles, hard clipped terminals, internal seams, borders, glow, plastic shine |
+| `flat-color-rounded-pane-cluster` | medium | camera, video, filter, music, creative tools | black stage plus 6-7 separable smooth rounded slender curved solid-color panes | waveform, equalizer, stacked waves, triangular tiles, hard clipped terminals, internal seams, borders, glow, plastic shine |
 
 Lower-convertibility directions are allowed only when the semantic layer plan is still explicit and bounded. If the prompt needs more than 5-7 foreground groups or relies on baked shadow to read, reject it before generation.
 
@@ -82,6 +84,26 @@ Use when the source taste points to a premium gray/silver field with a compact f
 - Good metaphors: handoff, relay, merge, branch, sync.
 - Image generation constraint: silver comes from broad smooth gradient only. Do not request rim light, shadowed grooves, glass, bevel, noise, or contact shadow.
 - SVG risk: medium; keep the foreground flat and avoid true holes.
+
+### `blue-field-cutout-badge`
+
+Use when a simple utility can be recognized as one centered white badge crossed by a single action gesture on a saturated field.
+
+- Semantic design bias: saturated solid field, one large white shield/plate/marker-like badge, and one diagonal same-field-color check, route, fold, pulse, or action overlay.
+- Shape models: `single filled badge path`, `same-color overlay path`, or a conversion-time `compound badge path` when the selected cut reaches the edge and remains cleaner as negative space.
+- Good metaphors: protected route, confirmed action, secure utility, health note, travel/place tool, developer task.
+- Image generation constraint: preserve a strict two-color flat grammar. Reject copied contours, letters, document tabs, page folds, complex zigzags, gradients, shadows, bevels, glass, and tiny secondary symbols.
+- SVG risk: low when the cut is an opaque same-color overlay; allow a clean compound-path exception only after inspecting the selected geometry.
+
+### `outlined-friendly-action-mark`
+
+Use when an approachable consumer utility needs one cheerful flat action object with a heavy rounded near-black contour on a quiet warm field.
+
+- Semantic design bias: full-square warm off-white solid fill, one heavy near-black base/contour, one saturated inset object, optional near-black interior detail, and 2-4 short rounded attention marks.
+- Shape models: `filled contour base`, `filled inset path`, `opaque interior detail`, `separate rounded accent paths`.
+- Good metaphors: reminder cue, sprout, leaf, spark, note, cursor, chat bubble, play tab, or simple creative tool.
+- Image generation constraint: the background reaches every canvas edge. Reject black mask corners, floating cards, thin stroked outlines, faces, sticker borders, gradients, shadows, bevels, glow, and dense UI detail.
+- SVG risk: low when the outline is a backing fill rather than a stroke and every detail remains an independent opaque path.
 
 ### `silver-field-black-mask`
 
@@ -178,7 +200,7 @@ Use for creative tools where a black stage and separated colorful smooth rounded
 - Shape models: `smooth rounded slender curved leaf pane`, `boomerang pane`, `tapered crescent pane with rounded ends`, `curved wedge pane with no hard-clipped terminals`, `loose prism cluster`.
 - Good metaphors: filter panes, color grading fragments, creative lens panes, media prism panes, layered visual effects.
 - Image generation constraint: choose the pane arrangement from app semantics; do not default to a waveform, audio-band stack, equalizer, continuous rainbow ribbon, broad triangular/kite/trapezoid tiles, or copied source arrangement. Do not allow hard clipped terminals, flat chopped ends, straight cut corners, angular polygon cuts, internal seams, internal bands, curved interior divisions, two-tone sections, borders, outlines, rims, sidewalls, long white shine streaks, plastic shine, gel bevel, glow, blur, tiny confetti, or lens simulation.
-- SVG risk: medium-low because of layer count; keep each pane simple, separated, solid-filled, borderless, smoothly rounded, and independently drawable. Use PNG fallback only for a user-approved strict-fidelity flat pane with clean edges and no visible internal seam or band.
+- SVG risk: medium because of layer count; keep each pane simple, separated, solid-filled, borderless, smoothly rounded, and independently drawable. Use PNG fallback only for a user-approved strict-fidelity flat pane with clean edges and no visible internal seam or band.
 
 ## Style-To-Design Rule
 

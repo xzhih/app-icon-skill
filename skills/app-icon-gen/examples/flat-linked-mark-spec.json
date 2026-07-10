@@ -1,5 +1,7 @@
 {
   "name": "FlatLinkedMark",
+  "target_platforms": ["iOS", "iPadOS", "macOS"],
+  "deliverable_type": "icon-composer-package",
   "source_reference": "synthetic flat white-on-black linked mark example",
   "brief": "Demonstrate a clean semantic SVG route for a flat linked mark on a solid background.",
   "semantic_review": {

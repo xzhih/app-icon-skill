@@ -76,7 +76,7 @@ No text, watermark, audio waveform, equalizer, stacked waves, continuous ribbon,
     },
     "style": {
       "direction": "flat-color-rounded-pane-cluster",
-      "svg_convertibility": "medium-low",
+      "svg_convertibility": "low",
       "style_notes": "flat black stage, separated smooth rounded slender curved flat color-panel panes, one large pale pane, six colored panes, soft rounded tapered ends, no internal seams, no waveform, audio-band, or triangular-tile layout"
     },
     "icon_intent": {

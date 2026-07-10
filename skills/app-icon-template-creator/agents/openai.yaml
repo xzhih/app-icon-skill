@@ -1,4 +1,4 @@
 interface:
   display_name: "App Icon Template Creator"
-  short_description: "Create reusable app icon style templates from references"
-  default_prompt: "Use $app-icon-template-creator to analyze the provided app icon reference, prove the style with reconstruction and migration tests, then write a reusable app-icon-gen template."
+  short_description: "Create reusable Apple app icon style templates"
+  default_prompt: "Use $app-icon-template-creator to turn the provided Apple app icon reference into a reusable app-icon-gen template."

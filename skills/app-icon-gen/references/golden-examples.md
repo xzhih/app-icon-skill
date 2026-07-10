@@ -32,4 +32,4 @@ Reject these even if they look close locally:
 - source-cut foreground PNG with background residue
 - SVG foreground with stroke-based bevels, rim highlights, glow paths, opacity overlays, or filters
 - smoothing a mark until negative space, terminals, or identity rhythm changes
-- claiming completion from `status: "ok"` while `outcome.completion_status` still requires review
+- claiming completion from `status: "ok"` while `outcome.review_required` is still true

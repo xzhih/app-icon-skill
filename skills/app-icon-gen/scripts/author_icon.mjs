@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { access, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, join, resolve } from "node:path";
+import { access, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, rmdir } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import { Resvg } from "@resvg/resvg-js";
+import { APPLE_EXPORT_SCALE, appleExportProfilesForTargets } from "./lib/apple_export_profiles.mjs";
 import {
   PNG_FALLBACK_CATEGORIES,
   PNG_FALLBACK_ROUTES,
@@ -20,18 +22,14 @@ import {
 
 const DEFAULT_CANVAS = 1024;
 const DEFAULT_RADIUS = 224;
+const APPLE_TARGET_PLATFORMS = new Set(["iOS", "iPadOS", "macOS", "watchOS"]);
+const APPLE_DELIVERABLE_TYPES = new Set(["icon-composer-package", "rendered-review-assets"]);
+const COMPOSER_APPEARANCES = new Set(["dark", "tinted"]);
+const COMPOSER_BLEND_MODES = new Set(["normal", "multiply", "screen", "plus-lighter", "plus-darker"]);
+const COMPOSER_LIGHTING = new Set(["individual", "combined"]);
+const COMPOSER_SHADOW_KINDS = new Set(["neutral", "none"]);
+const COMPOSER_FEATURES = new Set(["refractivity", "specular-location"]);
 const execFileAsync = promisify(execFile);
-const APPLE_EXPORT_SIZE = 1024;
-const APPLE_EXPORT_SCALE = 1;
-const APPLE_EXPORT_PLATFORMS = ["iOS", "macOS", "watchOS"];
-const APPLE_EXPORT_RENDITIONS = [
-  { name: "Default" },
-  { name: "Dark" },
-  { name: "TintedLight", tintColor: "0.25", tintStrength: "0.75" },
-  { name: "TintedDark", tintColor: "0.25", tintStrength: "0.75" },
-  { name: "ClearLight" },
-  { name: "ClearDark" },
-];
 const SEMANTIC_REVIEW_STATUSES = new Set([
   "exact-enough",
   "visually-close",
@@ -84,18 +82,60 @@ function parseArgs(argv) {
   return parsed;
 }
 
-function assertSafeOutDir(outDir) {
+async function pathStat(path) {
+  try {
+    return await lstat(path);
+  } catch (error) {
+    if (error?.code === "ENOENT") {
+      return null;
+    }
+    throw error;
+  }
+}
+
+async function realCandidate(path) {
+  let cursor = resolve(path);
+  const missingParts = [];
+  while (true) {
+    try {
+      const existing = await realpath(cursor);
+      return resolve(existing, ...missingParts.reverse());
+    } catch (error) {
+      if (error?.code !== "ENOENT") {
+        throw error;
+      }
+      const parent = dirname(cursor);
+      if (parent === cursor) {
+        throw error;
+      }
+      missingParts.push(basename(cursor));
+      cursor = parent;
+    }
+  }
+}
+
+async function assertSafeOutDir(outDir) {
   const normalized = resolve(outDir);
-  const forbidden = [resolve("/"), resolve(process.cwd())];
+  const stat = await pathStat(normalized);
+  if (stat?.isSymbolicLink()) {
+    throw new Error(`refusing symlink output directory: ${normalized}`);
+  }
+  if (stat && !stat.isDirectory()) {
+    throw new Error(`output path must be a directory: ${normalized}`);
+  }
+
+  const canonical = await realCandidate(normalized);
+  const forbidden = [await realCandidate("/"), await realCandidate(process.cwd())];
   if (process.env.HOME) {
-    forbidden.push(resolve(process.env.HOME));
+    forbidden.push(await realCandidate(process.env.HOME));
   }
-  if (forbidden.includes(normalized)) {
-    throw new Error(`refusing to replace unsafe output directory: ${normalized}`);
+  if (forbidden.includes(canonical)) {
+    throw new Error(`refusing to replace unsafe output directory: ${canonical}`);
   }
-  if (normalized.split("/").filter(Boolean).length < 3) {
-    throw new Error(`refusing to replace shallow output directory: ${normalized}`);
+  if (canonical.split("/").filter(Boolean).length < 3) {
+    throw new Error(`refusing to replace shallow output directory: ${canonical}`);
   }
+  return stat;
 }
 
 function normalizeRelativePath(relPath) {
@@ -118,7 +158,108 @@ function preserveRelationship(relPath, preserveRelPaths) {
   return "none";
 }
 
-async function removeGeneratedChildren(outDir, preserveRelPaths, relPath = "") {
+function safeRelativeOutputPath(outDir, relPath) {
+  if (
+    typeof relPath !== "string" ||
+    relPath.trim() === "" ||
+    relPath.trim() !== relPath ||
+    relPath.includes("\\") ||
+    isAbsolute(relPath)
+  ) {
+    throw new Error(`invalid generated output path: ${relPath}`);
+  }
+  const parts = relPath.split("/");
+  if (parts.some((part) => part === "" || part === "." || part === "..")) {
+    throw new Error(`invalid generated output path: ${relPath}`);
+  }
+  const normalized = parts.join("/");
+  const fullPath = resolve(outDir, normalized);
+  const rel = relative(outDir, fullPath);
+  if (rel.startsWith("..") || rel === "") {
+    throw new Error(`generated output path escapes output directory: ${relPath}`);
+  }
+  return { normalized, fullPath };
+}
+
+async function assertNoSymlinkAncestors(outDir, targetPath, { allowFinalSymlink = false } = {}) {
+  const rel = relative(outDir, targetPath);
+  if (rel.startsWith("..") || isAbsolute(rel)) {
+    throw new Error(`path escapes output directory: ${targetPath}`);
+  }
+  let current = outDir;
+  const parts = rel.split(/[\\/]+/).filter(Boolean);
+  for (const [index, part] of parts.entries()) {
+    current = resolve(current, part);
+    const stat = await pathStat(current);
+    if (!stat) {
+      return;
+    }
+    const isFinal = index === parts.length - 1;
+    if (stat.isSymbolicLink() && !(isFinal && allowFinalSymlink)) {
+      throw new Error(`refusing symlink inside output directory: ${current}`);
+    }
+  }
+}
+
+async function assertOutputTargetsAvailable(outDir, { directories = [], files = [], replaceableFiles = [] }) {
+  const replaceable = new Set(replaceableFiles.map((path) => resolve(path)));
+  for (const directory of [...new Set(directories.map((path) => resolve(path)))]) {
+    await assertNoSymlinkAncestors(outDir, directory);
+    const stat = await pathStat(directory);
+    if (stat && !stat.isDirectory()) {
+      throw new Error(`output directory target is occupied by a non-directory: ${directory}`);
+    }
+  }
+  for (const file of [...new Set(files.map((path) => resolve(path)))]) {
+    await assertNoSymlinkAncestors(outDir, file);
+    const stat = await pathStat(file);
+    if (!stat) {
+      continue;
+    }
+    if (replaceable.has(file) && stat.isFile()) {
+      continue;
+    }
+    throw new Error(`refusing to overwrite unowned output path: ${file}`);
+  }
+}
+
+async function writeOutputFile(outDir, targetPath, data, encoding = null, { replaceExisting = false } = {}) {
+  const fullPath = resolve(targetPath);
+  await assertNoSymlinkAncestors(outDir, fullPath);
+  const canonicalRoot = await realpath(outDir);
+  const canonicalParent = await realpath(dirname(fullPath));
+  const parentRel = relative(canonicalRoot, canonicalParent);
+  if (parentRel.startsWith("..") || isAbsolute(parentRel)) {
+    throw new Error(`write path escapes output directory: ${fullPath}`);
+  }
+  const flags = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0);
+  if (!replaceExisting) {
+    const handle = await open(fullPath, flags, 0o666);
+    try {
+      await handle.writeFile(data, encoding ? { encoding } : undefined);
+    } finally {
+      await handle.close();
+    }
+    return;
+  }
+
+  const temporaryPath = resolve(dirname(fullPath), `.${basename(fullPath)}.tmp-${randomUUID()}`);
+  await assertNoSymlinkAncestors(outDir, temporaryPath);
+  let handle = null;
+  try {
+    handle = await open(temporaryPath, flags, 0o666);
+    await handle.writeFile(data, encoding ? { encoding } : undefined);
+    await handle.close();
+    handle = null;
+    await assertNoSymlinkAncestors(outDir, fullPath);
+    await rename(temporaryPath, fullPath);
+  } finally {
+    await handle?.close();
+    await rm(temporaryPath, { force: true });
+  }
+}
+
+async function containsOnlyPreservedContent(outDir, preserveRelPaths, relPath = "") {
   const dir = relPath ? resolve(outDir, relPath) : outDir;
   const entries = await readdir(dir, { withFileTypes: true });
   for (const entry of entries) {
@@ -127,31 +268,231 @@ async function removeGeneratedChildren(outDir, preserveRelPaths, relPath = "") {
     if (relationship === "self" || relationship === "child") {
       continue;
     }
-    if (relationship === "ancestor" && entry.isDirectory()) {
-      await removeGeneratedChildren(outDir, preserveRelPaths, childRelPath);
+    if (relationship === "ancestor" && entry.isDirectory() && !entry.isSymbolicLink()) {
+      if (!(await containsOnlyPreservedContent(outDir, preserveRelPaths, childRelPath))) {
+        return false;
+      }
       continue;
     }
-    await rm(resolve(outDir, childRelPath), { force: true, recursive: true });
+    return false;
   }
+  return true;
 }
 
-async function clearOutputDir(outDir, preserveRelPaths) {
-  if (preserveRelPaths.length === 0) {
-    await rm(outDir, { force: true, recursive: true });
-    return;
-  }
-  await removeGeneratedChildren(outDir, preserveRelPaths.map(normalizeRelativePath));
+function expectedGeneratedFilesForReport(styleReport, outDir, layout) {
+  const reportName = upperCamel(styleReport.name);
+  const outputs = outputNames({ name: reportName }, layout);
+  const bundle = `${reportName}.icon`;
+  const appleAdapter = styleReport.apple_adapter;
+  const layers = (Array.isArray(styleReport.layers) ? styleReport.layers : []).filter((path) =>
+    /^layers\/[^/]+\.(?:svg|png)$/i.test(path),
+  );
+  const assets = appleAdapter
+    ? (Array.isArray(styleReport.icon_composer_assets) ? styleReport.icon_composer_assets : []).filter((path) =>
+        path.startsWith(`${bundle}/Assets/`) &&
+        !path.slice(`${bundle}/Assets/`.length).includes("/") &&
+        /\.(?:svg|png)$/i.test(path),
+      )
+    : [];
+  const appleFiles =
+    appleAdapter?.exports?.status === "generated" && Array.isArray(styleReport.target_platforms)
+      ? appleExportProfilesForTargets(styleReport.target_platforms).flatMap((profile) =>
+          profile.renditions.map((rendition) => `apple/${profile.platform}/${rendition.name}.png`),
+        )
+      : [];
+  const reportNames = [
+    "style-report.json",
+    "package-verification.json",
+    "reference-diff.png",
+    "reference-overlay.png",
+    "reference-side-by-side.png",
+    "visual-review.json",
+  ];
+  return [
+    outputs.previewSvg,
+    outputs.previewPng,
+    outputs.appSvg,
+    outputs.appPng,
+    ...layers,
+    ...(appleAdapter ? [`${bundle}/icon.json`] : []),
+    ...assets,
+    ...appleFiles,
+    normalizeRelativePath(relative(outDir, layout.readmePath)),
+    ...reportNames.map((name) => normalizeRelativePath(relative(outDir, resolve(layout.reportsDir, name)))),
+  ].filter(Boolean);
 }
 
-async function prepareOutputDir(outDir, { preserveRelPaths = [] } = {}) {
-  assertSafeOutDir(outDir);
-  try {
-    await clearOutputDir(outDir, preserveRelPaths.map(normalizeRelativePath));
-  } catch (error) {
-    if (error?.code !== "ENOENT") {
-      throw error;
+function setDifference(left, right) {
+  const rightSet = new Set(right);
+  return [...new Set(left)].filter((value) => !rightSet.has(value));
+}
+
+async function validatedGeneratedFilesManifest(styleReport, outDir, layout, preserveRelPaths) {
+  if (!Array.isArray(styleReport.generated_files) || styleReport.generated_files.length === 0) {
+    throw new Error("owned style report must contain a non-empty generated_files leaf manifest");
+  }
+
+  const generatedFiles = [];
+  const seen = new Set();
+  for (const entry of styleReport.generated_files) {
+    if (typeof entry !== "string" || entry.trim() === "") {
+      throw new Error("generated_files entries must be non-empty relative file paths");
+    }
+    const { normalized, fullPath } = safeRelativeOutputPath(outDir, entry);
+    if (entry !== normalized) {
+      throw new Error(`generated_files entry must use its normalized relative form: ${entry}`);
+    }
+    if (seen.has(normalized)) {
+      throw new Error(`generated_files contains a duplicate entry: ${normalized}`);
+    }
+    if (preserveRelationship(normalized, preserveRelPaths) !== "none") {
+      throw new Error(`generated_files must not claim preserved output content: ${normalized}`);
+    }
+    await assertNoSymlinkAncestors(outDir, fullPath);
+    const stat = await pathStat(fullPath);
+    if (stat?.isDirectory()) {
+      throw new Error(`generated_files must contain leaf files, not directories: ${normalized}`);
+    }
+    seen.add(normalized);
+    generatedFiles.push(normalized);
+  }
+
+  const expectedFiles = expectedGeneratedFilesForReport(styleReport, outDir, layout);
+  const unexpectedFiles = setDifference(generatedFiles, expectedFiles);
+  const missingFiles = setDifference(expectedFiles, generatedFiles);
+  if (unexpectedFiles.length > 0 || missingFiles.length > 0) {
+    throw new Error(
+      `generated_files does not match the safe report-derived leaf set` +
+        `${unexpectedFiles.length > 0 ? `; unexpected: ${unexpectedFiles.join(", ")}` : ""}` +
+        `${missingFiles.length > 0 ? `; missing: ${missingFiles.join(", ")}` : ""}`,
+    );
+  }
+
+  const expectedDirectories = reportGeneratedDirectories(generatedFiles);
+  if (!Array.isArray(styleReport.generated_directories)) {
+    throw new Error("owned style report must contain generated_directories derived from generated_files");
+  }
+  const generatedDirectories = [];
+  for (const entry of styleReport.generated_directories) {
+    if (typeof entry !== "string" || entry.trim() === "") {
+      throw new Error("generated_directories entries must be non-empty relative directory paths");
+    }
+    const { normalized } = safeRelativeOutputPath(outDir, entry);
+    if (entry !== normalized || generatedDirectories.includes(normalized)) {
+      throw new Error(`generated_directories contains a non-normalized or duplicate entry: ${entry}`);
+    }
+    generatedDirectories.push(normalized);
+  }
+  const unexpectedDirectories = setDifference(generatedDirectories, expectedDirectories);
+  const missingDirectories = setDifference(expectedDirectories, generatedDirectories);
+  if (unexpectedDirectories.length > 0 || missingDirectories.length > 0) {
+    throw new Error("generated_directories must exactly match the directories derived from generated_files");
+  }
+
+  return generatedFiles;
+}
+
+function directoriesForFiles(files) {
+  const directories = new Set();
+  for (const file of files) {
+    let directory = normalizeRelativePath(dirname(file));
+    while (directory && directory !== ".") {
+      directories.add(directory);
+      const parent = normalizeRelativePath(dirname(directory));
+      if (!parent || parent === "." || parent === directory) {
+        break;
+      }
+      directory = parent;
     }
   }
+  return [...directories].sort((a, b) => b.split("/").length - a.split("/").length);
+}
+
+function reportGeneratedDirectories(generatedFiles) {
+  return directoriesForFiles(generatedFiles);
+}
+
+async function readOwnedStyleReport(outDir, layout) {
+  await assertNoSymlinkAncestors(outDir, layout.styleReportPath);
+  const stat = await pathStat(layout.styleReportPath);
+  if (!stat?.isFile()) {
+    return null;
+  }
+  try {
+    const report = JSON.parse(await readFile(layout.styleReportPath, "utf8"));
+    if (report?.mode !== "icon-spec-authoring" || report?.layout !== layout.layout) {
+      return null;
+    }
+    return report;
+  } catch {
+    return null;
+  }
+}
+
+async function removeManifestFiles(outDir, paths, preserveRelPaths = []) {
+  for (const relPath of [...new Set(paths)].filter(Boolean)) {
+    const { normalized, fullPath } = safeRelativeOutputPath(outDir, relPath);
+    if (preserveRelationship(normalized, preserveRelPaths) !== "none") {
+      continue;
+    }
+    await assertNoSymlinkAncestors(outDir, fullPath, { allowFinalSymlink: true });
+    const stat = await pathStat(fullPath);
+    if (!stat) {
+      continue;
+    }
+    if (stat.isDirectory()) {
+      throw new Error(`refusing to recursively remove manifest file path that is now a directory: ${fullPath}`);
+    }
+    await rm(fullPath, { force: true });
+  }
+}
+
+async function pruneManifestDirectories(outDir, directories, preserveRelPaths = []) {
+  for (const relPath of [...new Set(directories)].filter(Boolean).sort((a, b) => b.split("/").length - a.split("/").length)) {
+    const { normalized, fullPath } = safeRelativeOutputPath(outDir, relPath);
+    if (preserveRelationship(normalized, preserveRelPaths) !== "none") {
+      continue;
+    }
+    const stat = await pathStat(fullPath);
+    if (!stat || stat.isSymbolicLink() || !stat.isDirectory()) {
+      continue;
+    }
+    try {
+      await rmdir(fullPath);
+    } catch (error) {
+      if (!["ENOENT", "ENOTEMPTY"].includes(error?.code)) {
+        throw error;
+      }
+    }
+  }
+}
+
+async function prepareOutputDir(outDir, layout) {
+  const stat = await assertSafeOutDir(outDir);
+  if (!stat) {
+    return;
+  }
+  const entries = await readdir(outDir);
+  if (entries.length === 0) {
+    return;
+  }
+
+  const preserveRelPaths = layout.preserveRelPaths.map(normalizeRelativePath);
+  for (const preserveRelPath of preserveRelPaths) {
+    const { fullPath } = safeRelativeOutputPath(outDir, preserveRelPath);
+    await assertNoSymlinkAncestors(outDir, fullPath);
+  }
+  const ownedReport = await readOwnedStyleReport(outDir, layout);
+  if (ownedReport) {
+    const generatedFiles = await validatedGeneratedFilesManifest(ownedReport, outDir, layout, preserveRelPaths);
+    await removeManifestFiles(outDir, generatedFiles, preserveRelPaths);
+    await pruneManifestDirectories(outDir, reportGeneratedDirectories(generatedFiles), preserveRelPaths);
+    return;
+  }
+  if (await containsOnlyPreservedContent(outDir, preserveRelPaths)) {
+    return;
+  }
+  throw new Error(`refusing to replace non-empty unowned output directory: ${outDir}`);
 }
 
 function upperCamel(value) {
@@ -435,6 +776,87 @@ function normalizeOptionalBoolean(value, label) {
   return value;
 }
 
+function normalizeFiniteNumber(value, label, { min = -Infinity, max = Infinity } = {}) {
+  const normalized = Number(value);
+  if (!Number.isFinite(normalized) || normalized < min || normalized > max) {
+    throw new Error(`${label} must be a finite number between ${min} and ${max}`);
+  }
+  return normalized;
+}
+
+function normalizeOptionalFiniteNumber(value, label, range) {
+  return value == null ? undefined : normalizeFiniteNumber(value, label, range);
+}
+
+function normalizeBlendMode(value, label) {
+  if (typeof value !== "string" || !COMPOSER_BLEND_MODES.has(value)) {
+    throw new Error(`${label} must be one of: ${[...COMPOSER_BLEND_MODES].join(", ")}`);
+  }
+  return value;
+}
+
+function normalizeOptionalBlendMode(value, label) {
+  return value == null ? undefined : normalizeBlendMode(value, label);
+}
+
+function normalizeSpecular(value, label) {
+  if (typeof value !== "boolean" && value !== "inside" && value !== "outside") {
+    throw new Error(`${label} must be true, false, "inside", or "outside"`);
+  }
+  return value;
+}
+
+function normalizePosition(value, label) {
+  requirePlainObject(value, label);
+  const translation = value["translation-in-points"];
+  if (!Array.isArray(translation) || translation.length !== 2) {
+    throw new Error(`${label}.translation-in-points must be a two-number array`);
+  }
+  return {
+    scale: normalizeFiniteNumber(value.scale, `${label}.scale`, { min: 0.01, max: 100 }),
+    "translation-in-points": translation.map((item, index) => normalizeFiniteNumber(item, `${label}.translation-in-points[${index}]`)),
+  };
+}
+
+function normalizeTranslucency(value, label) {
+  requirePlainObject(value, label);
+  if (typeof value.enabled !== "boolean") {
+    throw new Error(`${label}.enabled must be a boolean`);
+  }
+  return { enabled: value.enabled, value: normalizeFiniteNumber(value.value, `${label}.value`, { min: 0, max: 1 }) };
+}
+
+function normalizeRefractivity(value, label) {
+  requirePlainObject(value, label);
+  if (typeof value.enabled !== "boolean") {
+    throw new Error(`${label}.enabled must be a boolean`);
+  }
+  return {
+    enabled: value.enabled,
+    strength: normalizeFiniteNumber(value.strength, `${label}.strength`, { min: -1, max: 1 }),
+    depth: normalizeFiniteNumber(value.depth, `${label}.depth`, { min: 0, max: 1 }),
+  };
+}
+
+function normalizeShadow(value, label) {
+  requirePlainObject(value, label);
+  if (!COMPOSER_SHADOW_KINDS.has(value.kind)) {
+    throw new Error(`${label}.kind must be one of: ${[...COMPOSER_SHADOW_KINDS].join(", ")}`);
+  }
+  return { kind: value.kind, opacity: normalizeFiniteNumber(value.opacity, `${label}.opacity`, { min: 0, max: 1 }) };
+}
+
+function normalizeSupportedPlatforms(value) {
+  requirePlainObject(value, "spec.composer.supported_platforms");
+  if (value.squares !== "shared") {
+    throw new Error('spec.composer.supported_platforms.squares must be "shared"');
+  }
+  if (!Array.isArray(value.circles) || value.circles.length === 0 || new Set(value.circles).size !== value.circles.length || value.circles.some((platform) => platform !== "watchOS")) {
+    throw new Error('spec.composer.supported_platforms.circles must be the unique list ["watchOS"]');
+  }
+  return { circles: [...value.circles], squares: "shared" };
+}
+
 function normalizeSpecializations(value, label, validateValue) {
   if (value == null) {
     return undefined;
@@ -442,28 +864,28 @@ function normalizeSpecializations(value, label, validateValue) {
   if (!Array.isArray(value)) {
     throw new Error(`${label} must be an array`);
   }
+  const appearances = new Set();
   return value.map((item, index) => {
     const itemLabel = `${label}[${index}]`;
     requirePlainObject(item, itemLabel);
-    const appearance = String(item.appearance ?? "").trim();
-    if (!appearance) {
-      throw new Error(`${itemLabel}.appearance must be a non-empty string`);
+    const appearance = item.appearance == null ? null : String(item.appearance).trim();
+    if (appearance != null && (!COMPOSER_APPEARANCES.has(appearance) || appearances.has(appearance))) {
+      throw new Error(`${itemLabel}.appearance must be a unique supported appearance: ${[...COMPOSER_APPEARANCES].join(", ")}`);
+    }
+    if (appearance == null && appearances.has("default")) {
+      throw new Error(`${label} can contain only one default specialization without appearance`);
     }
     if (!Object.prototype.hasOwnProperty.call(item, "value")) {
       throw new Error(`${itemLabel}.value is required`);
     }
     validateValue(item.value, `${itemLabel}.value`);
-    return {
-      appearance,
-      value: item.value,
-    };
+    appearances.add(appearance ?? "default");
+    return appearance == null ? { value: item.value } : { appearance, value: item.value };
   });
 }
 
 function validateBlendModeSpecializationValue(value, label) {
-  if (typeof value !== "string" || !value.trim()) {
-    throw new Error(`${label} must be a non-empty string`);
-  }
+  normalizeBlendMode(value, label);
 }
 
 function validateFillSpecializationValue(value, label) {
@@ -486,12 +908,31 @@ function validateGlassSpecializationValue(value, label) {
   }
 }
 
+function validateOpacitySpecializationValue(value, label) {
+  normalizeFiniteNumber(value, label, { min: 0, max: 1 });
+}
+
+function validateBlurMaterialSpecializationValue(value, label) {
+  normalizeFiniteNumber(value, label, { min: 0, max: 1 });
+}
+
+function validateSpecularSpecializationValue(value, label) {
+  normalizeSpecular(value, label);
+}
+
+function validateTranslucencySpecializationValue(value, label) {
+  normalizeTranslucency(value, label);
+}
+
 function normalizeLayerComposer(rawComposer, layerName) {
   const composer = rawComposer ?? {};
   requirePlainObject(composer, `layer ${layerName} composer`);
   const normalized = {
     ...composer,
     hidden: normalizeOptionalBoolean(composer.hidden, `layer ${layerName} composer.hidden`),
+    opacity: normalizeOptionalFiniteNumber(composer.opacity, `layer ${layerName} composer.opacity`, { min: 0, max: 1 }),
+    position: composer.position == null ? undefined : normalizePosition(composer.position, `layer ${layerName} composer.position`),
+    "blend-mode": normalizeOptionalBlendMode(composer["blend-mode"] ?? composer.blend_mode, `layer ${layerName} composer.blend-mode`),
     "blend-mode-specializations": normalizeSpecializations(
       composer["blend-mode-specializations"],
       `layer ${layerName} composer.blend-mode-specializations`,
@@ -507,8 +948,13 @@ function normalizeLayerComposer(rawComposer, layerName) {
       `layer ${layerName} composer.glass-specializations`,
       validateGlassSpecializationValue,
     ),
+    "opacity-specializations": normalizeSpecializations(
+      composer["opacity-specializations"],
+      `layer ${layerName} composer.opacity-specializations`,
+      validateOpacitySpecializationValue,
+    ),
   };
-  for (const key of ["hidden", "blend-mode-specializations", "fill-specializations", "glass-specializations"]) {
+  for (const key of ["hidden", "opacity", "position", "blend-mode", "blend-mode-specializations", "fill-specializations", "glass-specializations", "opacity-specializations"]) {
     if (normalized[key] == null) {
       delete normalized[key];
     }
@@ -521,12 +967,60 @@ function normalizeComposer(rawComposer) {
   requirePlainObject(composer, "spec.composer");
   const group = composer.group ?? {};
   requirePlainObject(group, "spec.composer.group");
+  const normalizedGroup = {
+    ...group,
+    hidden: normalizeOptionalBoolean(group.hidden, "spec.composer.group.hidden"),
+    "blend-mode": normalizeOptionalBlendMode(group["blend-mode"] ?? group.blend_mode, "spec.composer.group.blend-mode"),
+    "blend-mode-specializations": normalizeSpecializations(
+      group["blend-mode-specializations"],
+      "spec.composer.group.blend-mode-specializations",
+      validateBlendModeSpecializationValue,
+    ),
+    "blur-material": normalizeOptionalFiniteNumber(group["blur-material"], "spec.composer.group.blur-material", { min: 0, max: 1 }),
+    "blur-material-specializations": normalizeSpecializations(
+      group["blur-material-specializations"],
+      "spec.composer.group.blur-material-specializations",
+      validateBlurMaterialSpecializationValue,
+    ),
+    specular: group.specular == null ? undefined : normalizeSpecular(group.specular, "spec.composer.group.specular"),
+    "specular-specializations": normalizeSpecializations(
+      group["specular-specializations"],
+      "spec.composer.group.specular-specializations",
+      validateSpecularSpecializationValue,
+    ),
+    opacity: normalizeOptionalFiniteNumber(group.opacity, "spec.composer.group.opacity", { min: 0, max: 1 }),
+    "opacity-specializations": normalizeSpecializations(
+      group["opacity-specializations"],
+      "spec.composer.group.opacity-specializations",
+      validateOpacitySpecializationValue,
+    ),
+    refractivity: group.refractivity == null ? undefined : normalizeRefractivity(group.refractivity, "spec.composer.group.refractivity"),
+    shadow: group.shadow == null ? undefined : normalizeShadow(group.shadow, "spec.composer.group.shadow"),
+    translucency: group.translucency == null ? undefined : normalizeTranslucency(group.translucency, "spec.composer.group.translucency"),
+    "translucency-specializations": normalizeSpecializations(
+      group["translucency-specializations"],
+      "spec.composer.group.translucency-specializations",
+      validateTranslucencySpecializationValue,
+    ),
+    lighting: group.lighting == null ? undefined : String(group.lighting),
+    position: group.position == null ? undefined : normalizePosition(group.position, "spec.composer.group.position"),
+  };
+  if (normalizedGroup.lighting != null && !COMPOSER_LIGHTING.has(normalizedGroup.lighting)) {
+    throw new Error(`spec.composer.group.lighting must be one of: ${[...COMPOSER_LIGHTING].join(", ")}`);
+  }
+  for (const key of ["hidden", "blend-mode", "blend-mode-specializations", "blur-material", "blur-material-specializations", "specular", "specular-specializations", "opacity", "opacity-specializations", "refractivity", "shadow", "translucency", "translucency-specializations", "lighting", "position"]) {
+    if (normalizedGroup[key] == null) delete normalizedGroup[key];
+  }
+  const features = composer.features == null ? undefined : nonEmptyStringList(composer.features, "spec.composer.features");
+  if (features && (new Set(features).size !== features.length || features.some((feature) => !COMPOSER_FEATURES.has(feature)))) {
+    throw new Error(`spec.composer.features must contain unique supported features: ${[...COMPOSER_FEATURES].join(", ")}`);
+  }
+  const supportedPlatforms = composer.supported_platforms == null ? undefined : normalizeSupportedPlatforms(composer.supported_platforms);
   return {
     ...composer,
-    group: {
-      ...group,
-      hidden: normalizeOptionalBoolean(group.hidden, "spec.composer.group.hidden"),
-    },
+    ...(features ? { features } : {}),
+    ...(supportedPlatforms ? { supported_platforms: supportedPlatforms } : {}),
+    group: normalizedGroup,
   };
 }
 
@@ -589,11 +1083,13 @@ function normalizeLayer(rawLayer, index, canvas, baseDir) {
       glass: Boolean(composer.glass),
       glassExplicit: hasExplicitGlass || format === "png",
       fill: composer.fill,
-      "blend-mode": composer["blend-mode"] ?? composer.blend_mode,
+      "blend-mode": composer["blend-mode"],
       ...(composer.hidden != null ? { hidden: composer.hidden } : {}),
+      ...(composer.opacity != null ? { opacity: composer.opacity } : {}),
       ...(composer["blend-mode-specializations"] != null ? { "blend-mode-specializations": composer["blend-mode-specializations"] } : {}),
       ...(composer["fill-specializations"] != null ? { "fill-specializations": composer["fill-specializations"] } : {}),
       ...(composer["glass-specializations"] != null ? { "glass-specializations": composer["glass-specializations"] } : {}),
+      ...(composer["opacity-specializations"] != null ? { "opacity-specializations": composer["opacity-specializations"] } : {}),
       ...(backgroundImportRole(rawLayer) ? { background_role: backgroundImportRole(rawLayer) } : {}),
     },
     pngFallbackEvidence,
@@ -608,9 +1104,9 @@ function normalizeSpec(rawSpec, { baseDir = process.cwd() } = {}) {
   }
   const name = upperCamel(rawSpec.name);
   const canvas = Number(rawSpec.canvas ?? DEFAULT_CANVAS);
-  const radius = Number(rawSpec.radius ?? DEFAULT_RADIUS);
-  if (!Number.isFinite(canvas) || canvas <= 0) {
-    throw new Error("spec.canvas must be a positive number");
+  const radius = Number(rawSpec.radius ?? Math.round((DEFAULT_RADIUS * canvas) / DEFAULT_CANVAS));
+  if (!Number.isInteger(canvas) || canvas <= 0) {
+    throw new Error("spec.canvas must be a positive integer");
   }
   if (!Array.isArray(rawSpec.layers) || rawSpec.layers.length === 0) {
     throw new Error("spec.layers must contain at least one layer");
@@ -618,6 +1114,10 @@ function normalizeSpec(rawSpec, { baseDir = process.cwd() } = {}) {
   validateFill(rawSpec.fill ?? "automatic");
   const fontFiles = Array.isArray(rawSpec.font_files) ? rawSpec.font_files.map((item) => resolve(baseDir, String(item))) : [];
   const defaultFontFamily = rawSpec.default_font_family ? String(rawSpec.default_font_family) : "sans-serif";
+  const targetPlatforms = rawSpec.target_platforms == null ? [] : nonEmptyStringList(rawSpec.target_platforms, "spec.target_platforms");
+  const deliverableType = rawSpec.deliverable_type == null ? null : String(rawSpec.deliverable_type);
+  const appleTargets = targetPlatforms.filter((platform) => APPLE_TARGET_PLATFORMS.has(platform));
+  const useAppleAdapter = deliverableType !== "source-package" && (appleTargets.length > 0 || APPLE_DELIVERABLE_TYPES.has(deliverableType));
   const composer = normalizeComposer(rawSpec.composer);
   const layers = rawSpec.layers.map((layer, index) => normalizeLayer(layer, index, canvas, baseDir));
   const semanticReview = normalizeSemanticReview(rawSpec.semantic_review);
@@ -643,18 +1143,18 @@ function normalizeSpec(rawSpec, { baseDir = process.cwd() } = {}) {
     }
   }
   const warnings = [];
-  if (layers.length < 2 || layers.length > 5) {
-    warnings.push("recommended layer count is 2-5 semantic layers; verify the package is still editable and readable");
+  if (layers.length < 2 || layers.length > 8) {
+    warnings.push("recommended package shape is 2-5 semantic layers, or at most 8 for an explicit bounded pane/sticker style");
   }
-  const includedLayers = layers.filter((layer) => layer.includeInComposer);
+  const includedLayers = useAppleAdapter ? layers.filter((layer) => layer.includeInComposer) : [];
   const includedBackgrounds = includedLayers.filter((layer) => isBackgroundLikeLayerName(layer.name));
   const duplicatedBackgrounds = includedBackgrounds.filter((layer) => hasExplicitFill(rawSpec.fill ?? "automatic") && !isComplexBackgroundImport(layer));
-  if (duplicatedBackgrounds.length > 0) {
+  if (useAppleAdapter && duplicatedBackgrounds.length > 0) {
     throw new Error(
       `background-like layers (${duplicatedBackgrounds.map((layer) => layer.name).join(", ")}) cannot be included in Icon Composer Assets when spec.fill is explicit unless composer.background_role is "complex"; keep simple backgrounds in icon.json fill and import only deliberate complex backgrounds`,
     );
   }
-  for (const layer of layers.filter((item) => !item.includeInComposer && isBackgroundLikeLayerName(item.name))) {
+  for (const layer of useAppleAdapter ? layers.filter((item) => !item.includeInComposer && isBackgroundLikeLayerName(item.name)) : []) {
     const consistency = previewOnlyBackgroundConsistency(layer.sourceSvg, canvas);
     if (!consistency.ok) {
       throw new Error(
@@ -678,6 +1178,10 @@ function normalizeSpec(rawSpec, { baseDir = process.cwd() } = {}) {
     radius,
     fontFiles,
     defaultFontFamily,
+    targetPlatforms: [...new Set(targetPlatforms)],
+    deliverableType,
+    appleTargets,
+    useAppleAdapter,
     sourceReference: rawSpec.source_reference ?? rawSpec.sourceReference ?? "",
     brief: rawSpec.brief ?? "",
     fill: rawSpec.fill ?? "automatic",
@@ -786,6 +1290,29 @@ function outputLayout(outDir, args) {
   };
 }
 
+function generatedFilesForRun(outDir, spec, layout, outputs, decisions, appleExports) {
+  const reportNames = [
+    "style-report.json",
+    "package-verification.json",
+    "reference-diff.png",
+    "reference-overlay.png",
+    "reference-side-by-side.png",
+    "visual-review.json",
+  ];
+  return [
+    outputs.previewSvg,
+    outputs.previewPng,
+    outputs.appSvg,
+    outputs.appPng,
+    ...spec.layers.map((layer) => sourceLayerPath(spec, layer)),
+    ...(spec.useAppleAdapter ? [`${spec.name}.icon/icon.json`] : []),
+    ...(spec.useAppleAdapter ? decisions.map((decision) => `${spec.name}.icon/Assets/${decision.assetName}`) : []),
+    ...(appleExports?.files ?? []),
+    normalizeRelativePath(relative(outDir, layout.readmePath)),
+    ...reportNames.map((name) => normalizeRelativePath(relative(outDir, resolve(layout.reportsDir, name)))),
+  ];
+}
+
 function relPath(...parts) {
   return parts.join("/");
 }
@@ -841,16 +1368,27 @@ async function findIconComposerIctool() {
   return { path: null, reason: "icon-composer-ictool-not-found" };
 }
 
-async function writeAppleExports(outDir, bundleDir) {
-  const tool = await findIconComposerIctool();
+async function writeAppleExports(outDir, bundleDir, targetPlatforms, deliverableType) {
+  const exportProfiles = appleExportProfilesForTargets(targetPlatforms);
   const base = {
-    width: APPLE_EXPORT_SIZE,
-    height: APPLE_EXPORT_SIZE,
     scale: APPLE_EXPORT_SCALE,
-    platforms: APPLE_EXPORT_PLATFORMS,
-    renditions: APPLE_EXPORT_RENDITIONS.map((rendition) => rendition.name),
+    platforms: exportProfiles.map((profile) => profile.platform),
+    profiles: exportProfiles.map((profile) => ({
+      platform: profile.platform,
+      width: profile.width,
+      height: profile.height,
+      renditions: profile.renditions.map((rendition) => rendition.name),
+    })),
     files: [],
   };
+  if (deliverableType === "source-package") {
+    return {
+      status: "skipped",
+      reason: "not-requested-for-source-package",
+      ...base,
+    };
+  }
+  const tool = await findIconComposerIctool();
   if (!tool.path) {
     return {
       status: "skipped",
@@ -860,33 +1398,48 @@ async function writeAppleExports(outDir, bundleDir) {
   }
 
   const appleDir = resolve(outDir, "apple");
+  await assertOutputTargetsAvailable(outDir, { directories: [appleDir] });
+  await mkdir(appleDir, { recursive: true });
   const files = [];
-  for (const platform of APPLE_EXPORT_PLATFORMS) {
-    const platformDir = resolve(appleDir, platform);
+  for (const profile of exportProfiles) {
+    const platformDir = resolve(appleDir, profile.platform);
+    await assertOutputTargetsAvailable(outDir, { directories: [platformDir] });
     await mkdir(platformDir, { recursive: true });
-    for (const rendition of APPLE_EXPORT_RENDITIONS) {
+    for (const rendition of profile.renditions) {
       const outputPath = resolve(platformDir, `${rendition.name}.png`);
+      await assertOutputTargetsAvailable(outDir, { files: [outputPath] });
+      const temporaryOutputPath = resolve(platformDir, `.${rendition.name}.tmp-${randomUUID()}.png`);
       const args = [
         bundleDir,
         "--export-image",
         "--output-file",
-        outputPath,
+        temporaryOutputPath,
         "--platform",
-        platform,
+        profile.platform,
         "--rendition",
         rendition.name,
         "--width",
-        String(APPLE_EXPORT_SIZE),
+        String(profile.width),
         "--height",
-        String(APPLE_EXPORT_SIZE),
+        String(profile.height),
         "--scale",
         String(APPLE_EXPORT_SCALE),
       ];
       if (rendition.tintColor != null) {
         args.push("--tint-color", rendition.tintColor, "--tint-strength", rendition.tintStrength);
       }
-      await execFileAsync(tool.path, args, { maxBuffer: 1024 * 1024 });
-      files.push(relPath("apple", platform, `${rendition.name}.png`));
+      try {
+        await execFileAsync(tool.path, args, { maxBuffer: 1024 * 1024 });
+        const temporaryStat = await pathStat(temporaryOutputPath);
+        if (!temporaryStat?.isFile() || temporaryStat.isSymbolicLink()) {
+          throw new Error(`ictool did not produce a safe regular file: ${temporaryOutputPath}`);
+        }
+        await assertOutputTargetsAvailable(outDir, { files: [outputPath] });
+        await rename(temporaryOutputPath, outputPath);
+      } finally {
+        await rm(temporaryOutputPath, { force: true });
+      }
+      files.push(relPath("apple", profile.platform, `${rendition.name}.png`));
     }
   }
 
@@ -898,8 +1451,7 @@ async function writeAppleExports(outDir, bundleDir) {
   };
 }
 
-async function writeCompositeOutputs(outDir, spec, layout) {
-  const names = outputNames(spec, layout);
+async function writeCompositeOutputs(outDir, spec, names) {
   const renderPreviewSvg = previewSvg(spec);
   const portablePreviewSvg = previewSvg(spec, { portable: true });
   const renderAppSvg = appCanvasSvg(spec);
@@ -907,10 +1459,10 @@ async function writeCompositeOutputs(outDir, spec, layout) {
   const previewPng = new Resvg(renderPreviewSvg, renderOptions(spec, { width: spec.canvas })).render().asPng();
   const appPng = new Resvg(renderAppSvg, renderOptions(spec, { width: spec.canvas })).render().asPng();
 
-  await writeFile(resolve(outDir, names.previewSvg), portablePreviewSvg, "utf8");
-  await writeFile(resolve(outDir, names.previewPng), previewPng);
-  await writeFile(resolve(outDir, names.appSvg), portableAppSvg, "utf8");
-  await writeFile(resolve(outDir, names.appPng), appPng);
+  await writeOutputFile(outDir, resolve(outDir, names.previewSvg), portablePreviewSvg, "utf8");
+  await writeOutputFile(outDir, resolve(outDir, names.previewPng), previewPng);
+  await writeOutputFile(outDir, resolve(outDir, names.appSvg), portableAppSvg, "utf8");
+  await writeOutputFile(outDir, resolve(outDir, names.appPng), appPng);
 
   return names;
 }
@@ -937,6 +1489,9 @@ function iconJson(spec, decisions) {
           if (decision.layer.composer.hidden != null) {
             entry.hidden = decision.layer.composer.hidden;
           }
+          if (decision.layer.composer.opacity != null) {
+            entry.opacity = decision.layer.composer.opacity;
+          }
           if (decision.layer.composer["blend-mode"] != null) {
             entry["blend-mode"] = decision.layer.composer["blend-mode"];
           }
@@ -955,11 +1510,20 @@ function iconJson(spec, decisions) {
           if (decision.layer.composer["glass-specializations"] != null) {
             entry["glass-specializations"] = decision.layer.composer["glass-specializations"];
           }
+          if (decision.layer.composer["opacity-specializations"] != null) {
+            entry["opacity-specializations"] = decision.layer.composer["opacity-specializations"];
+          }
           return entry;
         }),
         lighting: group.lighting ?? "individual",
         name: safeName(spec.name),
         position: group.position ?? { scale: 1, "translation-in-points": [0, 0] },
+        ...(group["blend-mode-specializations"] != null ? { "blend-mode-specializations": group["blend-mode-specializations"] } : {}),
+        ...(group["blur-material-specializations"] != null ? { "blur-material-specializations": group["blur-material-specializations"] } : {}),
+        ...(group.specular != null ? { specular: group.specular } : {}),
+        ...(group["specular-specializations"] != null ? { "specular-specializations": group["specular-specializations"] } : {}),
+        ...(group.opacity != null ? { opacity: group.opacity } : {}),
+        ...(group["opacity-specializations"] != null ? { "opacity-specializations": group["opacity-specializations"] } : {}),
         ...(group.refractivity != null ? { refractivity: group.refractivity } : {}),
         ...(group.shadow != null ? { shadow: group.shadow } : {}),
         ...(groupTranslucency != null ? { translucency: groupTranslucency } : {}),
@@ -987,67 +1551,121 @@ async function main() {
   const layersDir = resolve(outDir, "layers");
   const bundleDir = resolve(outDir, `${spec.name}.icon`);
   const assetsDir = resolve(bundleDir, "Assets");
-  const decisions = composerDecisions(spec);
+  const decisions = spec.useAppleAdapter ? composerDecisions(spec) : [];
+  const outputs = outputNames(spec, layout);
+  const layerTargets = spec.layers.map((layer, index) =>
+    resolve(layersDir, numberedFileName(index, layer.fileStem, layer.sourceLayerFormat)),
+  );
+  const assetTargets = decisions.map((decision) => resolve(assetsDir, decision.assetName));
+  const coreFileTargets = [
+    ...layerTargets,
+    ...assetTargets,
+    resolve(outDir, outputs.previewSvg),
+    resolve(outDir, outputs.previewPng),
+    resolve(outDir, outputs.appSvg),
+    resolve(outDir, outputs.appPng),
+    ...(spec.useAppleAdapter ? [resolve(bundleDir, "icon.json")] : []),
+    layout.styleReportPath,
+    layout.readmePath,
+    ...(layout.workSpecPath ? [layout.workSpecPath] : []),
+  ];
+  const coreDirectoryTargets = [
+    layersDir,
+    ...(spec.useAppleAdapter ? [bundleDir, assetsDir] : []),
+    layout.reportsDir,
+    dirname(layout.readmePath),
+    ...(layout.workSpecPath ? [dirname(layout.workSpecPath)] : []),
+  ];
 
-  await prepareOutputDir(outDir, { preserveRelPaths: layout.preserveRelPaths });
+  await prepareOutputDir(outDir, layout);
+  await assertOutputTargetsAvailable(outDir, {
+    directories: coreDirectoryTargets,
+    files: coreFileTargets,
+    replaceableFiles: layout.workSpecPath ? [layout.workSpecPath] : [],
+  });
   await mkdir(layersDir, { recursive: true });
-  await mkdir(assetsDir, { recursive: true });
+  if (spec.useAppleAdapter) {
+    await mkdir(assetsDir, { recursive: true });
+  }
   await mkdir(layout.reportsDir, { recursive: true });
   await mkdir(dirname(layout.readmePath), { recursive: true });
   if (layout.workSpecPath) {
     await mkdir(dirname(layout.workSpecPath), { recursive: true });
-    await writeFile(layout.workSpecPath, rawSpec.endsWith("\n") ? rawSpec : `${rawSpec}\n`, "utf8");
+    await writeOutputFile(outDir, layout.workSpecPath, rawSpec.endsWith("\n") ? rawSpec : `${rawSpec}\n`, "utf8", {
+      replaceExisting: true,
+    });
   }
 
   for (const [index, layer] of spec.layers.entries()) {
-    const layerPath = resolve(layersDir, numberedFileName(index, layer.fileStem, layer.sourceLayerFormat));
+    const layerPath = layerTargets[index];
     if (layer.sourceLayerFormat === "png") {
       const png = new Resvg(layer.sourceSvg, renderOptions(spec, { width: spec.canvas })).render().asPng();
-      await writeFile(layerPath, png);
+      await writeOutputFile(outDir, layerPath, png);
     } else {
-      await writeFile(layerPath, layer.sourceSvg, "utf8");
+      await writeOutputFile(outDir, layerPath, layer.sourceSvg, "utf8");
     }
   }
 
-  for (const decision of decisions) {
+  for (const [index, decision] of decisions.entries()) {
     const layer = decision.layer;
     if (layer.composer.format === "png") {
       const png = new Resvg(layer.sourceSvg, renderOptions(spec, { width: spec.canvas })).render().asPng();
-      await writeFile(resolve(assetsDir, decision.assetName), png);
+      await writeOutputFile(outDir, assetTargets[index], png);
     } else {
-      await writeFile(resolve(assetsDir, decision.assetName), layer.sourceSvg, "utf8");
+      await writeOutputFile(outDir, assetTargets[index], layer.sourceSvg, "utf8");
     }
   }
 
-  const outputs = await writeCompositeOutputs(outDir, spec, layout);
-  const iconComposerJson = iconJson(spec, decisions);
-  await writeFile(resolve(bundleDir, "icon.json"), `${JSON.stringify(iconComposerJson, null, 2)}\n`, "utf8");
-  const appleExports = await writeAppleExports(outDir, bundleDir);
+  await writeCompositeOutputs(outDir, spec, outputs);
+  const iconComposerJson = spec.useAppleAdapter ? iconJson(spec, decisions) : null;
+  if (iconComposerJson) {
+    await writeOutputFile(outDir, resolve(bundleDir, "icon.json"), `${JSON.stringify(iconComposerJson, null, 2)}\n`, "utf8");
+  }
+  const appleExports = spec.useAppleAdapter
+    ? await writeAppleExports(outDir, bundleDir, spec.appleTargets, spec.deliverableType)
+    : null;
+  const generatedFiles = generatedFilesForRun(outDir, spec, layout, outputs, decisions, appleExports);
+  const generatedDirectories = directoriesForFiles(generatedFiles);
 
   const formatSet = new Set(decisions.map((decision) => decision.layer.composer.format));
-  const jsonDecisions = iconComposerJsonDecisions(decisions);
+  const jsonDecisions = iconComposerJson ? iconComposerJsonDecisions(decisions) : [];
   const styleReport = {
     mode: "icon-spec-authoring",
     layout: layout.layout,
     spec: specPath,
     ...(layout.workSpecRelative ? { work_spec: layout.workSpecRelative } : {}),
     name: spec.name,
+    canvas: spec.canvas,
+    target_platforms: spec.targetPlatforms,
+    deliverable_type: spec.deliverableType,
     source_reference: spec.sourceReference,
     brief: spec.brief,
     renderer: "@resvg/resvg-js",
+    generated_files: generatedFiles,
+    generated_directories: generatedDirectories,
     preview_svg: outputs.previewSvg,
     preview_png: outputs.previewPng,
     app_svg: outputs.appSvg,
     app_png: outputs.appPng,
     layers: spec.layers.map((layer) => sourceLayerPath(spec, layer)),
-    icon_composer_bundle: `${spec.name}.icon`,
-    apple_exports: appleExports,
-    icon_composer_asset_format: formatSet.size === 1 ? [...formatSet][0] : "mixed",
-    icon_composer_assets: decisions.map((decision) => `${spec.name}.icon/Assets/${decision.assetName}`),
-    icon_composer_features: iconComposerJson.features,
-    icon_composer_group_settings: iconComposerJson.groups[0],
-    icon_composer_json_layer_order: "front-to-back",
-    icon_composer_json_assets: jsonDecisions.map((decision) => `${spec.name}.icon/Assets/${decision.assetName}`),
+    apple_adapter: spec.useAppleAdapter
+      ? {
+          bundle: `${spec.name}.icon`,
+          exports: appleExports,
+        }
+      : null,
+    ...(spec.useAppleAdapter
+      ? {
+          icon_composer_bundle: `${spec.name}.icon`,
+          apple_exports: appleExports,
+          icon_composer_asset_format: formatSet.size === 1 ? [...formatSet][0] : "mixed",
+          icon_composer_assets: decisions.map((decision) => `${spec.name}.icon/Assets/${decision.assetName}`),
+          icon_composer_features: iconComposerJson.features,
+          icon_composer_group_settings: iconComposerJson.groups[0],
+          icon_composer_json_layer_order: "front-to-back",
+          icon_composer_json_assets: jsonDecisions.map((decision) => `${spec.name}.icon/Assets/${decision.assetName}`),
+        }
+      : {}),
     preview_background_layers: spec.layers
       .filter((layer) => !layer.includeInComposer && isBackgroundLikeLayerName(layer.name))
       .map((layer) => ({
@@ -1075,31 +1693,33 @@ async function main() {
       ...(decision.layer.pngFallbackEvidence ? { png_fallback_evidence: decision.layer.pngFallbackEvidence } : {}),
     })),
     background_mode: "spec",
-    icon_composer_fill: spec.fill,
+    ...(spec.useAppleAdapter ? { icon_composer_fill: spec.fill } : {}),
     ...(spec.fontFiles.length > 0 ? { font_files: spec.fontFiles } : {}),
     ...(spec.semanticReview ? { semantic_review: spec.semanticReview } : {}),
     ...(spec.sourceAnalysis ? { source_analysis: spec.sourceAnalysis } : {}),
     ...(spec.acceptance ? { acceptance: spec.acceptance } : {}),
     warnings: spec.warnings,
     claims: [
-      "spec-driven reusable icon package",
+      "spec-driven reusable cross-platform icon source package",
       "semantic source layers retained",
-      "Icon Composer SVG imports contain no text, image, filter, clipPath, mask, foreignObject, script, external href, or full-canvas rounded mask elements",
       "rounded preview PNG rendered by @resvg/resvg-js",
       "unrounded app/source canvas outputs retained separately from preview masking",
+      ...(spec.useAppleAdapter
+        ? ["Icon Composer SVG imports contain no text, image, filter, clipPath, mask, foreignObject, script, external href, or full-canvas rounded mask elements"]
+        : []),
     ],
   };
-  await writeFile(layout.styleReportPath, `${JSON.stringify(styleReport, null, 2)}\n`, "utf8");
-  await writeFile(
+  await writeOutputFile(outDir, layout.styleReportPath, `${JSON.stringify(styleReport, null, 2)}\n`, "utf8");
+  await writeOutputFile(
+    outDir,
     layout.readmePath,
     `# ${spec.name}
 
 Generated from \`${specPath}\`.
 
-Import \`${spec.name}.icon/Assets/\` into Icon Composer as separated layers.
-
 - Use \`${outputs.previewSvg}\` and \`${outputs.previewPng}\` for rounded local review.
 - Use \`${outputs.appSvg}\` and \`${outputs.appPng}\` for an unrounded source/app canvas.
+${spec.useAppleAdapter ? `- Apple adapter: import \`${spec.name}.icon/Assets/\` into Icon Composer as separated layers.\n` : "- Generic source assets can be adapted to a requested platform after review.\n"}
 `,
     "utf8",
   );

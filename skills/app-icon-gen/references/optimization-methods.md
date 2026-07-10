@@ -26,9 +26,9 @@ All optimizations are candidate steps. A candidate becomes part of the package o
 | Dark artwork sits on a light bitmap background | `prepare-bitmap-layer` | The alpha matte must be clean on transparent/checker and neutral backgrounds. |
 | Light/colored foreground sits on dark, saturated, or near-flat rendered background | `prepare-foreground-layer` with the appropriate mode and optional `--region` | Keep only intended foreground components; unrelated glints or background highlights must be removed. |
 | Text in SVG imports triggers Icon Composer warnings | Convert text to paths if faithful, otherwise render that text layer to PNG with font/render metadata | Do not import `<text>` into `.icon/Assets/*.svg`. |
-| SVG contains bevels, glows, highlights, shadows, opacity overlays, or Liquid Glass simulation | Remove material from imported SVG; keep it as base geometry or move review-only appearance into preview-only layers | `svg_material_warnings` is a review blocker unless explicitly accepted. |
+| SVG contains bevels, glows, highlights, shadows, opacity overlays, or Liquid Glass simulation | Remove material from imported SVG; keep it as base geometry or move review-only appearance into preview-only layers | `svg_material_warnings` is a review blocker until repaired. |
 | Pixel mean passes but a local region is visibly wrong | Use `reference-side-by-side.png`, `reference-overlay.png`, `reference-diff.png`, verifier diagnostics, and temporary row/column sampling to locate geometry or fill drift | Diagnostics guide repair; they are not completion gates. |
-| A batch has many PNG fallbacks, review-required rows, or mixed completion states | `summarize-run` | Use `completion_status`, `route_status`, source contracts, and visual decisions; do not count plain `status: ok` as completion. |
+| A batch has many PNG fallbacks or review-required rows | `summarize-run` | Use `review_required`, `route_status`, source contracts, and visual decisions; do not count plain `status: ok` as completion. |
 
 ## Paper.js Geometry Route
 
@@ -206,8 +206,8 @@ Before accepting any optimization, check:
 - the candidate was written back to the spec, not only patched in `layers/` or `.icon/Assets`
 - `author-icon` regenerated the package
 - `verify --reference` passes when a reference exists
-- `package-verification.json.outcome.completion_status` is `complete_candidate`
-- `svg_material_warnings` and `png_layer_hygiene` are empty or explicitly accepted
+- `package-verification.json.outcome.review_required` is false after an applicable accepted `visual-review.json` has been recorded
+- `svg_material_warnings` and package `warnings` are empty, and every `png_layer_hygiene` entry passes edge/residue checks
 - overlay, diff, and isolated assets were inspected after the change
 
 If an optimization improves the metric but makes the icon less correct, restore the previous best candidate and change the route.

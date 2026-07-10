@@ -86,7 +86,7 @@ function buildRunRedFlags(rows) {
   }
   const pngFallbackCount = rows.filter((row) => row.route_status === "png_fallback_selected").length;
   const pngAssetCount = rows.filter((row) => row.asset_format === "png").length;
-  const reviewRequiredCount = rows.filter((row) => row.review_required || row.completion_status === "review_required").length;
+  const reviewRequiredCount = rows.filter((row) => row.review_required).length;
   const pixelOkCount = rows.filter((row) => row.pixel_status === "ok" && row.local_gate === "ok").length;
 
   if (total >= 3 && pngFallbackCount / total > 0.5) {
@@ -155,7 +155,6 @@ async function buildSummary(root) {
       local_gate: comparison?.local_sample_gate?.status ?? "not_checked",
       pixel_status: report.outcome?.pixel_status ?? "unknown",
       route_status: rejectedVisualDecision ? "visual_review_rejected" : (report.outcome?.route_status ?? "unknown"),
-      completion_status: rejectedVisualDecision ? "needs_repair" : (report.outcome?.completion_status ?? "unknown"),
       recommended_action: rejectedVisualDecision
         ? "repair_redraw_or_request_source_vector_before_rechecking"
         : (report.outcome?.recommended_action ?? "unknown"),
@@ -181,7 +180,6 @@ async function buildSummary(root) {
     local_gate: countBy(rows, "local_gate"),
     visual_delta_gate: countBy(rows, "visual_delta_gate"),
     route_status: countBy(rows, "route_status"),
-    completion_status: countBy(rows, "completion_status"),
     semantic_status: countBy(rows, "semantic_status"),
     identity_risk: countBy(rows, "identity_risk"),
     source_contract: countBy(rows, "source_contract"),

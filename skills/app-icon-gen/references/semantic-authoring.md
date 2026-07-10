@@ -38,7 +38,17 @@ tmp/work/spec.json
 tmp/work/<repair scratch and candidates>
 ```
 
-The `.icon` bundle name should use UpperCamelCase.
+Use platform metadata only when it is known. Generic runs need only a name and layers; Apple package requests can add an Apple target or delivery type:
+
+```json
+{
+  "name": "MyIcon",
+  "target_platforms": ["iOS"],
+  "deliverable_type": "icon-composer-package"
+}
+```
+
+`target_platforms` accepts the user's platform labels and is optional. Every run keeps reproducible source assets; it creates an `.icon` bundle only when an Apple target (`iOS`, `iPadOS`, `macOS`, or `watchOS`) or an Apple delivery request is present. Use `icon-composer-package` only when requesting that Apple adapter. Generic source output does not imply a native package for Android, Windows, Web, tvOS, or visionOS; ask before a dedicated adapter is needed.
 
 `*.preview.*` is the rounded review/presentation output and is the default reference-comparison target. The plain root `.svg`/`.png` pair is the unrounded source/app canvas. `*.origin.*` is the selected source/reference/generated concept evidence and must stay outside `.icon/Assets`.
 
@@ -64,7 +74,7 @@ For production `.icon` work, a flatter local preview is not automatically a defe
 
 If the target is Liquid Glass in Icon Composer, treat rendered reference material as a guide, not an import source. A source-cut PNG foreground can match the local PNG while failing once Icon Composer applies refraction, glass, lighting, or shadows. Prefer clean semantic SVG/base-shape layers or clean authored PNG layers; reject raster fallback only when it carries source-cut residue or unaccepted baked material.
 
-Imported foreground SVGs must pass the base-shape gate. Keep them to the source silhouette, base fill, and necessary geometric subshapes. Do not add highlight strokes, opacity overlays, bevel/glow/shadow lines, rim or edge glints, specular gradients, or Liquid Glass simulations. The verifier records these as `svg_material_warnings`, which makes the package review-required until repaired or explicitly accepted as a reviewed exception.
+Imported foreground SVGs must pass the base-shape gate. Keep them to the source silhouette, base fill, and necessary geometric subshapes. Do not add highlight strokes, opacity overlays, bevel/glow/shadow lines, rim or edge glints, specular gradients, or Liquid Glass simulations. The verifier records these as `svg_material_warnings`, which keeps the package review-required until the imported SVG is repaired.
 
 When refining against a reference, treat path geometry as the first-class source of truth. If one edge, endpoint, or curve is wrong, adjust the meaningful path coordinates directly. Do not compensate by changing color, opacity, glow, or highlight geometry. Keep preview-only helper layers in sync when they reuse the same silhouette, but do not include those helpers in the Icon Composer bundle.
 
@@ -132,9 +142,9 @@ Top-level spec controls:
 
 Do not invent empty optional fields. Add `font_files`, `default_font_family`, or `composer` only when they affect the current icon.
 
-Add `semantic_review` when the source is a brand mark, letter mark, existing app icon, typography, or other identity-sensitive symbol. This is not a numeric validator; it is the agent's explicit identity judgment. Use:
+Add `semantic_review` when the source is a brand mark, letter mark, existing app icon, typography, or other identity-sensitive symbol. This is not a numeric validator; it is the authoring agent's explicit identity judgment, not permission to self-approve completion. Identity-sensitive work still needs user, human, or independent acceptance in `visual-review.json`. Use:
 
-- `exact-enough` when silhouette, spacing, negative space, stroke continuity, and symbol identity are faithful enough for the task
+- `exact-enough` when silhouette, spacing, negative space, stroke continuity, and symbol identity appear faithful enough for review; medium/high identity risk still cannot complete from the authoring agent's judgment alone
 - `visually-close` when the package is useful and visually similar, but the mark is a simplified approximation
 - `needs-source-vector` when exact identity matters and bitmap-only redrawing is not trustworthy
 - `png-fallback-recommended` when a clean raster layer should be imported to preserve dense or renderer-sensitive identity

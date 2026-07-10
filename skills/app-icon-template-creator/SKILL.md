@@ -1,11 +1,13 @@
 ---
 name: app-icon-template-creator
-description: Use when creating a reusable app-icon-gen style template from one or more existing app icon references, generated icon concepts, screenshots, SVGs, or icon packages. This skill analyzes the reference design language, uses codex-image-gen to reconstruct the style, tests whether the style transfers across different app concepts, and writes a stable semantic image prompt template with conversion rules for app-icon-gen.
+description: Use when one or more Apple app icon references, generated concepts, screenshots, SVGs, or icon packages need to become a reusable app-icon-gen style template.
 ---
 
 # App Icon Template Creator
 
 Create a reusable `app-icon-gen` style template from reference icon artwork. The goal is not to copy a source icon. The goal is to extract a transferable design language that can generate different app icons with a consistent style and then package cleanly through `app-icon-gen`.
+
+**REQUIRED SUB-SKILLS:** Use `app-icon-gen` and an available raster image-generation skill such as `imagegen` or `codex-image-gen`. If either capability is unavailable before the workflow can run, report `dependency_blocked`; do not call the template complete. Use `needs_package_verification` only when those capabilities are available but the selected migration candidate has not yet passed the package flow.
 
 ## Hard Contract
 
@@ -28,7 +30,7 @@ Create a reusable `app-icon-gen` style template from reference icon artwork. The
 1. Choose a delivery folder and template slug. Use a short lowercase hyphenated slug such as `black-stage-pane-cluster`.
 2. Read `references/reference-analysis-protocol.md` and analyze the source icon through that lens.
 3. Read `references/reconstruction-gates.md`, then write a reconstruction prompt that should reproduce the source style without naming a reusable template yet.
-4. Use `codex-image-gen` to generate one or more reconstruction images from the prompt. When a source image is supplied, pass it as a style/reference image and label its role in the prompt.
+4. Use the available raster image-generation skill to generate one or more reconstruction images from the prompt. When a source image is supplied, pass it as a style/reference image and label its role in the prompt.
 5. Compare source and reconstruction with visual inspection and, when useful, `app-icon-gen` reference comparison reports. Repair the analysis and prompt until the reconstruction is style-equivalent or the limitation is documented in `tmp/work/reconstruction-review.md`.
 6. Before extracting the template, show the reconstruction candidates to the user when the user is actively reviewing the run. Continue with the selected/accepted reconstruction; if no live review is available, record the agent's acceptance basis in `tmp/work/reconstruction-review.md`.
 7. Read `references/template-extraction.md` and extract the reusable style grammar from the successful reconstruction: fixed style constraints, variant axes, app-specific subject slots, conversion flow, and drift guards.
@@ -36,13 +38,13 @@ Create a reusable `app-icon-gen` style template from reference icon artwork. The
 9. Show migration outputs to the user when the user is actively reviewing the run. Continue with selected/accepted candidates; if no live review is available, record the agent's acceptance basis in `tmp/work/migration-review.md`.
 10. Judge whether the migration outputs still feel like the same template. If they diverge, repair the template constraints before continuing.
 11. Read `references/template-output-format.md`, then write the final candidate template Markdown file.
-12. Run `npm --prefix <skill-dir>/scripts run template-lint -- <candidate-template.md>`, resolving `<skill-dir>` to this skill's installed directory.
+12. Run `npm --prefix <skill-dir>/scripts ci`, then `npm --prefix <skill-dir>/scripts run template-lint -- <candidate-template.md>`, resolving `<skill-dir>` to this skill's installed directory.
 13. For at least one user-selected or accepted migration output, run the `app-icon-gen` package flow and verification. Use the candidate template's conversion flow as the route. If the package cannot become a complete candidate, revise the template.
 
 ## Reference Routing
 
 - `references/reference-analysis-protocol.md`: always read first; defines the image-analysis lens.
-- `references/reconstruction-gates.md`: read before using `codex-image-gen` to reproduce the source style.
+- `references/reconstruction-gates.md`: read before using the available raster image-generation skill to reproduce the source style.
 - `references/template-extraction.md`: read after a reconstruction is accepted.
 - `references/migration-tests.md`: read before testing the draft template across multiple app concepts.
 - `references/template-output-format.md`: read before writing or linting the final template.
@@ -59,6 +61,6 @@ Complete only when all applicable checks are true:
 - `tmp/work/migration-review.md` documents at least three migration concepts and whether each preserved the same design language while changing app-specific subject semantics.
 - The final template contains all required sections from `template-output-format.md`.
 - `template-lint` passes.
-- At least one generated migration candidate has been packaged through `app-icon-gen` and reached `complete_candidate`, or a documented blocker explains why package verification must wait.
+- At least one generated migration candidate has been packaged through `app-icon-gen` and reached `complete_candidate`. If packaging cannot run, return `needs_package_verification` instead of completing the template.
 
 Final response must include the delivery path, final template path, source evidence path, reconstruction outputs inspected, migration outputs inspected, template-lint result, package verification result, and any accepted limitations.

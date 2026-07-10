@@ -17,6 +17,8 @@ Use image generation to visualize the design, not to invent unstructured shadows
 
 Use this top-level shape for no-reference work:
 
+Choose a positive integer semantic/source canvas appropriate to the requested generic deliverable. For the optional Apple Icon Composer adapter, use a 1024px source canvas; `ictool` produces the final 1088px circular watchOS render rather than requiring an 1088px source canvas.
+
 ```json
 {
   "version": "semantic-icon-design/v0.1",
@@ -237,7 +239,7 @@ Use this top-level shape for no-reference work:
 When generating a first-pass reference image, derive a short creative prompt from the design instead of sending the full JSON. The JSON is the conversion contract; the image prompt is the visual brief.
 
 ```text
-Apple app icon for {app_name}, {category or job-to-be-done}.
+App icon for {app_name}, {category or job-to-be-done}.
 Seed: {fresh random integer}.
 Style: {style.direction expressed as visual language}.
 Subject: {app-specific metaphor and composition}.

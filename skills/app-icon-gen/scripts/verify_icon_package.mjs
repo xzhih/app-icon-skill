@@ -1,7 +1,10 @@
 #!/usr/bin/env node
-import { readFile, writeFile } from "node:fs/promises";
-import { dirname, relative, resolve } from "node:path";
+import { constants, lstatSync, realpathSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { open, readFile, rename, rm } from "node:fs/promises";
+import { basename, dirname, relative, resolve } from "node:path";
 import { PNG } from "pngjs";
+import { APPLE_EXPORT_SCALE, appleExportProfilesForTargets } from "./lib/apple_export_profiles.mjs";
 import {
   PNG_FALLBACK_CATEGORIES,
   PNG_FALLBACK_ROUTES,
@@ -50,6 +53,8 @@ const ALLOWED_SOURCE_VECTOR_PROVENANCE = new Set([
   "generated-in-task",
   "official-user-approved",
 ]);
+const ALLOWED_TARGET_PLATFORMS = new Set(["iOS", "iPadOS", "macOS", "watchOS"]);
+const ALLOWED_DELIVERABLE_TYPES = new Set(["icon-composer-package", "source-package", "rendered-review-assets"]);
 
 function usage() {
   console.error("Usage: node scripts/verify_icon_package.mjs --out OUT [--reference PNG] [--max-mean-delta N]");
@@ -91,10 +96,71 @@ function parseArgs(argv) {
 }
 
 function inside(root, path) {
+  const rootStat = lstatSync(root);
+  if (rootStat.isSymbolicLink()) {
+    throw new Error(`refusing symlink output directory: ${root}`);
+  }
+  if (!rootStat.isDirectory()) {
+    throw new Error(`output path must be a directory: ${root}`);
+  }
   const full = resolve(root, path);
   const rel = relative(root, full);
   if (rel.startsWith("..") || rel === "") {
     throw new Error(`path escapes output directory: ${path}`);
+  }
+  let stat = null;
+  try {
+    stat = lstatSync(full);
+  } catch (error) {
+    if (error?.code !== "ENOENT") {
+      throw error;
+    }
+  }
+  if (stat) {
+    if (stat.isSymbolicLink()) {
+      throw new Error(`refusing symlink inside output directory: ${full}`);
+    }
+    const canonicalRoot = realpathSync(root);
+    const canonicalPath = realpathSync(full);
+    const canonicalRel = relative(canonicalRoot, canonicalPath);
+    if (canonicalRel.startsWith("..") || canonicalRel === "") {
+      throw new Error(`resolved path escapes output directory: ${path}`);
+    }
+  }
+  return full;
+}
+
+function writeInside(root, path) {
+  const full = inside(root, path);
+  const canonicalRoot = realpathSync(root);
+  const parent = dirname(full);
+  const parentStat = lstatSync(parent);
+  if (parentStat.isSymbolicLink()) {
+    throw new Error(`refusing symlink write directory: ${parent}`);
+  }
+  const canonicalParent = realpathSync(parent);
+  const parentRel = relative(canonicalRoot, canonicalParent);
+  if (parentRel.startsWith("..")) {
+    throw new Error(`write path escapes output directory: ${path}`);
+  }
+  return full;
+}
+
+async function writeFileInside(root, path, data, encoding = null) {
+  const full = writeInside(root, path);
+  const temporary = writeInside(root, resolve(dirname(full), `.${basename(full)}.tmp-${randomUUID()}`));
+  const flags = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0);
+  let handle = null;
+  try {
+    handle = await open(temporary, flags, 0o666);
+    await handle.writeFile(data, encoding ? { encoding } : undefined);
+    await handle.close();
+    handle = null;
+    writeInside(root, full);
+    await rename(temporary, full);
+  } finally {
+    await handle?.close();
+    await rm(temporary, { force: true });
   }
   return full;
 }
@@ -115,7 +181,7 @@ async function readOptionalJson(path) {
 }
 
 async function readStyleReport(outDir) {
-  const candidates = [resolve(outDir, "style-report.json"), resolve(outDir, "tmp", "reports", "style-report.json")];
+  const candidates = [inside(outDir, "style-report.json"), inside(outDir, "tmp/reports/style-report.json")];
   for (const path of candidates) {
     const report = await readOptionalJson(path);
     if (report) {
@@ -276,6 +342,147 @@ function readPng(bytes, label, failures) {
   }
 }
 
+function sameStringSet(actual, expected) {
+  return (
+    Array.isArray(actual) &&
+    actual.length === expected.length &&
+    new Set(actual).size === actual.length &&
+    [...actual].sort().every((value, index) => value === [...expected].sort()[index])
+  );
+}
+
+async function validateAppleExports(outDir, styleReport, failures) {
+  const appleExports = styleReport.apple_exports;
+  const deliverableType = styleReport.deliverable_type;
+  const targetPlatforms = styleReport.target_platforms;
+  const problems = [];
+  const appleTargets = Array.isArray(targetPlatforms)
+    ? targetPlatforms.filter((platform) => ALLOWED_TARGET_PLATFORMS.has(platform))
+    : [];
+
+  const targetPlatformsValid =
+    Array.isArray(targetPlatforms) &&
+    new Set(targetPlatforms).size === targetPlatforms.length &&
+    new Set(appleTargets).size === appleTargets.length;
+  if (!targetPlatformsValid) {
+    problems.push("style-report target_platforms must contain unique platform labels");
+  }
+  if (!ALLOWED_DELIVERABLE_TYPES.has(deliverableType)) {
+    problems.push("style-report deliverable_type must be icon-composer-package, source-package, or rendered-review-assets");
+  }
+  if (!appleExports || typeof appleExports !== "object" || Array.isArray(appleExports)) {
+    problems.push("style-report apple_exports must be an object with generated or skipped status");
+    failures.push(...problems.map((problem) => `Apple export validation: ${problem}`));
+    return {
+      status: "invalid",
+      platforms: [],
+      files: [],
+      problems,
+    };
+  }
+
+  const expectedProfiles = targetPlatformsValid ? appleExportProfilesForTargets(appleTargets) : [];
+  const expectedPlatforms = expectedProfiles.map((profile) => profile.platform);
+  const expectedFiles = expectedProfiles.flatMap((profile) =>
+    profile.renditions.map((rendition) => `apple/${profile.platform}/${rendition.name}.png`),
+  );
+  const validateProfileMetadata = () => {
+    if (appleExports?.scale !== APPLE_EXPORT_SCALE) {
+      problems.push(`apple_exports.scale must be ${APPLE_EXPORT_SCALE}`);
+    }
+    if (!sameStringSet(appleExports?.platforms, expectedPlatforms)) {
+      problems.push(`apple_exports.platforms must match requested export profiles: ${expectedPlatforms.join(", ")}`);
+    }
+    if (!Array.isArray(appleExports?.profiles) || appleExports.profiles.length !== expectedProfiles.length) {
+      problems.push("apple_exports.profiles must contain one entry for every requested export profile");
+      return;
+    }
+    for (const expected of expectedProfiles) {
+      const actual = appleExports.profiles.find((profile) => profile?.platform === expected.platform);
+      const expectedRenditions = expected.renditions.map((rendition) => rendition.name);
+      if (
+        !actual ||
+        actual.width !== expected.width ||
+        actual.height !== expected.height ||
+        !sameStringSet(actual.renditions, expectedRenditions)
+      ) {
+        problems.push(
+          `${expected.platform} profile must be ${expected.width}x${expected.height} with renditions: ${expectedRenditions.join(", ")}`,
+        );
+      }
+    }
+  };
+
+  if (deliverableType === "source-package") {
+    validateProfileMetadata();
+    if (appleExports?.status !== "skipped" || appleExports?.reason !== "not-requested-for-source-package") {
+      problems.push("source-package apple_exports must be skipped with reason not-requested-for-source-package");
+    }
+    if (!sameStringSet(appleExports?.files, [])) {
+      problems.push("source-package must not claim generated Apple platform render files");
+    }
+    failures.push(...problems.map((problem) => `Apple export validation: ${problem}`));
+    return {
+      status: problems.length > 0 ? "invalid" : "not_requested",
+      platforms: [],
+      files: [],
+      problems,
+    };
+  }
+  if (appleExports?.status !== "generated") {
+    if (appleExports != null) {
+      validateProfileMetadata();
+      if (appleExports.status !== "skipped" || typeof appleExports.reason !== "string" || appleExports.reason.trim() === "") {
+        problems.push("apple_exports must be generated or skipped with a non-empty reason");
+      }
+      if (!sameStringSet(appleExports.files, [])) {
+        problems.push("skipped apple_exports must not list rendered files");
+      }
+    }
+    failures.push(...problems.map((problem) => `Apple export validation: ${problem}`));
+    return {
+      status: problems.length > 0 ? "invalid" : "not_generated",
+      platforms: [],
+      files: [],
+      problems,
+    };
+  }
+
+  validateProfileMetadata();
+  if (!sameStringSet(appleExports.files, expectedFiles)) {
+    problems.push("apple_exports.files must contain every expected platform rendition exactly once");
+  }
+
+  const renderedFiles = [];
+  for (const profile of expectedProfiles) {
+    for (const rendition of profile.renditions) {
+      const file = `apple/${profile.platform}/${rendition.name}.png`;
+      try {
+        const localFailures = [];
+        const png = readPng(await readFile(inside(outDir, file)), file, localFailures);
+        problems.push(...localFailures);
+        if (png && (png.width !== profile.width || png.height !== profile.height)) {
+          problems.push(`${file} must be ${profile.width}x${profile.height}, got ${png.width}x${png.height}`);
+        }
+        if (png) {
+          renderedFiles.push({ file, width: png.width, height: png.height });
+        }
+      } catch (error) {
+        problems.push(`${file} cannot be read safely: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  }
+
+  failures.push(...problems.map((problem) => `Apple export validation: ${problem}`));
+  return {
+    status: problems.length > 0 ? "invalid" : "valid",
+    platforms: expectedPlatforms,
+    files: expectedFiles,
+    rendered_files: renderedFiles,
+    problems,
+  };
+}
+
 function isIdentitySensitiveReview(semanticReview) {
   const status = semanticReview?.status;
   const risk = semanticReview?.identity_risk;
@@ -297,6 +504,14 @@ function isAcceptedVisualDecision(visualReview) {
   return ["accepted", "approved", "accepted-approximation", "complete-candidate"].includes(normalizedDecision(visualReview?.decision));
 }
 
+function hasRecordedVisualAcceptance(visualReview) {
+  const reviewer = String(visualReview?.reviewer ?? "").trim();
+  const notes = String(visualReview?.notes ?? "").trim();
+  const evidence = visualReview?.evidence;
+  const hasEvidence = Array.isArray(evidence) ? evidence.some((item) => String(item).trim() !== "") : String(evidence ?? "").trim() !== "";
+  return isAcceptedVisualDecision(visualReview) && reviewer !== "" && notes !== "" && hasEvidence;
+}
+
 function isIndependentOrHumanVisualReview(visualReview) {
   const reviewer = normalizedDecision(visualReview?.reviewer);
   const reviewerType = normalizedDecision(visualReview?.reviewer_type);
@@ -307,7 +522,7 @@ function isIndependentOrHumanVisualReview(visualReview) {
 }
 
 function isAcceptedIndependentVisualDecision(visualReview) {
-  return isAcceptedVisualDecision(visualReview) && isIndependentOrHumanVisualReview(visualReview);
+  return hasRecordedVisualAcceptance(visualReview) && isIndependentOrHumanVisualReview(visualReview);
 }
 
 function hasAcceptanceEvidence(acceptance, visualReview) {
@@ -446,7 +661,7 @@ function referencePixelStatus(referenceComparison, semanticReview) {
   return "ok";
 }
 
-function routeAssessment({ semanticReview, sourceAnalysisValidation, referenceComparison, assetFormat, warnings, acceptance, visualReview }) {
+function routeAssessment({ semanticReview, sourceAnalysisValidation, referenceComparison, assetFormat, warnings, failures, acceptance, visualReview, deliverableType }) {
   const pixelStatus = referencePixelStatus(referenceComparison, semanticReview);
   const localGateStatus = referenceComparison?.local_sample_gate?.status ?? "not_checked";
   const pixelNeedsRepair = !["ok", "accepted_mean_delta", "not_required"].includes(pixelStatus);
@@ -497,6 +712,9 @@ function routeAssessment({ semanticReview, sourceAnalysisValidation, referenceCo
     if (!hasAcceptanceEvidence(acceptance, visualReview)) {
       recommendedAction = "record_explicit_acceptance_evidence_before_completion";
       reviewRequired = true;
+    } else if (!isAcceptedIndependentVisualDecision(visualReview)) {
+      recommendedAction = "record_human_or_independent_visual_acceptance_before_completion";
+      reviewRequired = true;
     } else if (
       pixelStatus === "accepted_mean_delta" &&
       referenceComparison?.mean_absolute_rgb_delta > STRICT_REPAIR_RANGE_UPPER &&
@@ -520,9 +738,23 @@ function routeAssessment({ semanticReview, sourceAnalysisValidation, referenceCo
     routeStatus = "numeric_pass_with_identity_approximation";
     recommendedAction = "inspect_semantic_fidelity_or_record_accepted_approximation";
     reviewRequired = true;
+  } else if ((identityRisk === "medium" || identityRisk === "high") && !isAcceptedIndependentVisualDecision(visualReview)) {
+    routeStatus = "independent_visual_review_required";
+    recommendedAction = "record_human_or_independent_visual_acceptance_before_completion";
+    reviewRequired = true;
+  } else if (!hasRecordedVisualAcceptance(visualReview)) {
+    routeStatus = "technical_candidate";
+    recommendedAction = "inspect_preview_app_canvas_and_isolated_assets_then_record_visual_review";
+    reviewRequired = true;
   } else {
     routeStatus = "complete_candidate";
     recommendedAction = "inspect_named_outputs_and_icon_composer_assets";
+  }
+
+  if (failures.length > 0) {
+    routeStatus = "package_validation_failed";
+    recommendedAction = "repair_package_validation_failures_before_rechecking";
+    reviewRequired = true;
   }
 
   return {
@@ -531,32 +763,12 @@ function routeAssessment({ semanticReview, sourceAnalysisValidation, referenceCo
     semantic_status: semanticStatus,
     identity_risk: identityRisk,
     route,
+    deliverable_type: deliverableType,
     asset_format: assetFormat ?? "unknown",
     route_status: routeStatus,
-    completion_status: completionStatus({ pixelStatus, localGateStatus, routeStatus, reviewRequired }),
     review_required: reviewRequired,
     recommended_action: recommendedAction,
   };
-}
-
-function completionStatus({ pixelStatus, localGateStatus, routeStatus, reviewRequired }) {
-  const pixelAccepted = pixelStatus === "ok" || pixelStatus === "accepted_mean_delta" || pixelStatus === "not_required";
-  if (!pixelAccepted || localGateStatus === "failed" || routeStatus === "redesign_needed" || routeStatus === "visual_review_rejected") {
-    return "needs_repair";
-  }
-  if (
-    routeStatus === "semantic_review_missing" ||
-    routeStatus === "source_analysis_missing" ||
-    routeStatus === "source_analysis_invalid" ||
-    routeStatus === "needs_source_vector" ||
-    routeStatus === "png_fallback_recommended_but_not_selected"
-  ) {
-    return "needs_route_decision";
-  }
-  if (reviewRequired) {
-    return "review_required";
-  }
-  return "complete_candidate";
 }
 
 function pngStats(png) {
@@ -837,6 +1049,137 @@ function requiredReportString(report, field, failures) {
   }
   failures.push(`style-report.json is missing ${field}`);
   return null;
+}
+
+const MANAGED_REPORT_NAMES = [
+  "style-report.json",
+  "package-verification.json",
+  "reference-diff.png",
+  "reference-overlay.png",
+  "reference-side-by-side.png",
+  "visual-review.json",
+];
+
+function manifestDirectories(files) {
+  const directories = new Set();
+  for (const file of files) {
+    let directory = dirname(file).split("\\").join("/");
+    while (directory && directory !== ".") {
+      directories.add(directory);
+      const parent = dirname(directory).split("\\").join("/");
+      if (!parent || parent === "." || parent === directory) {
+        break;
+      }
+      directory = parent;
+    }
+  }
+  return [...directories];
+}
+
+function normalizedManifestEntries(value, field, problems) {
+  if (!Array.isArray(value) || value.length === 0) {
+    problems.push(`${field} must be a non-empty array of normalized relative paths`);
+    return [];
+  }
+  const entries = [];
+  const seen = new Set();
+  for (const entry of value) {
+    if (
+      typeof entry !== "string" ||
+      entry.trim() !== entry ||
+      entry === "" ||
+      entry.includes("\\") ||
+      entry.startsWith("/") ||
+      entry.split("/").some((part) => part === "" || part === "." || part === "..")
+    ) {
+      problems.push(`${field} contains a non-normalized relative path: ${String(entry)}`);
+      continue;
+    }
+    if (seen.has(entry)) {
+      problems.push(`${field} contains a duplicate path: ${entry}`);
+      continue;
+    }
+    seen.add(entry);
+    entries.push(entry);
+  }
+  return entries;
+}
+
+function validateGeneratedFilesManifest(outDir, reportsDir, styleReport) {
+  const problems = [];
+  const generatedFiles = normalizedManifestEntries(styleReport.generated_files, "generated_files", problems);
+  const generatedDirectories = normalizedManifestEntries(
+    styleReport.generated_directories,
+    "generated_directories",
+    problems,
+  );
+  const reportFiles = MANAGED_REPORT_NAMES.map((name) => outputRelativePath(outDir, resolve(reportsDir, name)));
+  let appleFiles = [];
+  if (styleReport.apple_exports?.status === "generated") {
+    try {
+      appleFiles = appleExportProfilesForTargets(styleReport.target_platforms ?? []).flatMap((profile) =>
+        profile.renditions.map((rendition) => `apple/${profile.platform}/${rendition.name}.png`),
+      );
+    } catch (error) {
+      problems.push(`cannot derive generated_files Apple entries: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  const readme = styleReport.layout === "delivery" ? "tmp/README.md" : styleReport.layout === "package" ? "README.md" : null;
+  if (!readme) {
+    problems.push("style-report.json layout must be package or delivery for generated_files validation");
+  }
+  const expectedFiles = [
+    styleReport.preview_svg,
+    styleReport.preview_png,
+    styleReport.app_svg,
+    styleReport.app_png,
+    ...(Array.isArray(styleReport.layers) ? styleReport.layers : []),
+    typeof styleReport.icon_composer_bundle === "string" ? `${styleReport.icon_composer_bundle}/icon.json` : null,
+    ...(Array.isArray(styleReport.icon_composer_assets) ? styleReport.icon_composer_assets : []),
+    ...appleFiles,
+    readme,
+    ...reportFiles,
+  ].filter((entry) => typeof entry === "string" && entry !== "");
+
+  const generatedSet = new Set(generatedFiles);
+  const expectedSet = new Set(expectedFiles);
+  const unexpected = generatedFiles.filter((entry) => !expectedSet.has(entry));
+  const missing = expectedFiles.filter((entry) => !generatedSet.has(entry));
+  if (unexpected.length > 0) {
+    problems.push(`generated_files claims unexpected leaves: ${[...new Set(unexpected)].join(", ")}`);
+  }
+  if (missing.length > 0) {
+    problems.push(`generated_files omits expected leaves: ${[...new Set(missing)].join(", ")}`);
+  }
+
+  for (const entry of generatedFiles) {
+    try {
+      const full = inside(outDir, entry);
+      if (lstatSync(full).isDirectory()) {
+        problems.push(`generated_files entry is a directory rather than a leaf file: ${entry}`);
+      }
+    } catch (error) {
+      if (error?.code !== "ENOENT") {
+        problems.push(`generated_files entry is unsafe: ${entry} (${error instanceof Error ? error.message : String(error)})`);
+      }
+    }
+  }
+
+  const expectedDirectories = manifestDirectories(generatedFiles);
+  const directorySet = new Set(generatedDirectories);
+  const expectedDirectorySet = new Set(expectedDirectories);
+  if (
+    generatedDirectories.some((entry) => !expectedDirectorySet.has(entry)) ||
+    expectedDirectories.some((entry) => !directorySet.has(entry))
+  ) {
+    problems.push("generated_directories must exactly match the directories derived from generated_files");
+  }
+
+  return {
+    status: problems.length === 0 ? "valid" : "invalid",
+    files: generatedFiles,
+    problems,
+  };
 }
 
 function createBoundsTracker() {
@@ -1222,12 +1565,9 @@ async function compareReference(outDir, reportsDir, iconPng, referencePath, maxM
     sideBySide.data[sideBySideIconOffset + 3] = iconPng.data[offset + 3];
   }
 
-  const diffPath = resolve(reportsDir, "reference-diff.png");
-  const overlayPath = resolve(reportsDir, "reference-overlay.png");
-  const sideBySidePath = resolve(reportsDir, "reference-side-by-side.png");
-  await writeFile(diffPath, PNG.sync.write(diff));
-  await writeFile(overlayPath, PNG.sync.write(overlay));
-  await writeFile(sideBySidePath, PNG.sync.write(sideBySide));
+  const diffPath = await writeFileInside(outDir, resolve(reportsDir, "reference-diff.png"), PNG.sync.write(diff));
+  const overlayPath = await writeFileInside(outDir, resolve(reportsDir, "reference-overlay.png"), PNG.sync.write(overlay));
+  const sideBySidePath = await writeFileInside(outDir, resolve(reportsDir, "reference-side-by-side.png"), PNG.sync.write(sideBySide));
 
   const totalPixels = iconPng.width * iconPng.height;
   pixelMeanDeltas.sort((a, b) => a - b);
@@ -1308,6 +1648,96 @@ async function compareReference(outDir, reportsDir, iconPng, referencePath, maxM
   return comparison;
 }
 
+async function verifyGenericIcon({ args, outDir, reportsDir, styleReport, styleReportPath, failures, warnings, generatedFilesManifestValidation }) {
+  const expectedCanvas = Number(styleReport.canvas);
+  if (!Number.isInteger(expectedCanvas) || expectedCanvas <= 0) {
+    failures.push("style-report.json canvas must be a positive integer for generic verification");
+  }
+  const previewSvgName = requiredReportString(styleReport, "preview_svg", failures);
+  const previewPngName = requiredReportString(styleReport, "preview_png", failures);
+  const appSvgName = requiredReportString(styleReport, "app_svg", failures);
+  const appPngName = requiredReportString(styleReport, "app_png", failures);
+
+  for (const svgName of [previewSvgName, appSvgName].filter(Boolean)) {
+    const svg = await readFile(inside(outDir, svgName), "utf8");
+    if (!/<svg\b/i.test(svg)) {
+      failures.push(`${svgName} is not an SVG document`);
+    }
+  }
+  if (appSvgName) {
+    const appSvg = await readFile(inside(outDir, appSvgName), "utf8");
+    if (/<clipPath\b/i.test(appSvg) || /\sclip-path\s*=/i.test(appSvg)) {
+      failures.push(`${appSvgName} must be an unrounded app/source canvas and must not contain a preview clipping mask`);
+    }
+  }
+
+  const readSizedPng = async (name) => {
+    if (!name) return null;
+    const png = readPng(await readFile(inside(outDir, name)), name, failures);
+    const stats = png ? pngStats(png) : null;
+    if (stats && (stats.width !== expectedCanvas || stats.height !== expectedCanvas)) {
+      failures.push(`${name} must be ${expectedCanvas}x${expectedCanvas}`);
+    }
+    if ((stats?.visible_pixels ?? 0) <= 0) {
+      failures.push(`${name} has no visible pixels`);
+    }
+    return { png, stats };
+  };
+  const preview = await readSizedPng(previewPngName);
+  const app = await readSizedPng(appPngName);
+
+  for (const layerPath of styleReport.layers ?? []) {
+    if (layerPath.endsWith(".svg")) {
+      const svg = await readFile(inside(outDir, layerPath), "utf8");
+      if (!/<svg\b/i.test(svg)) {
+        failures.push(`${layerPath} is not an SVG document`);
+      }
+    } else if (layerPath.endsWith(".png")) {
+      readPng(await readFile(inside(outDir, layerPath)), layerPath, failures);
+    } else {
+      failures.push(`${layerPath} must be .svg or .png`);
+    }
+  }
+
+  const visualReview = await readOptionalJson(inside(outDir, resolve(reportsDir, "visual-review.json")));
+  const referenceComparison =
+    args.reference && preview.png
+      ? await compareReference(outDir, reportsDir, preview.png, resolve(args.reference), args.maxMeanDelta, failures, warnings, {
+          enforceMeanDelta: true,
+        })
+      : null;
+  const outcome = {
+    pixel_status: referenceComparison ? (failures.length === 0 ? "ok" : "failed") : "not_required",
+    route_status: isRejectedVisualDecision(visualReview) ? "visual_review_rejected" : "generic_assets_ready",
+    review_required: isRejectedVisualDecision(visualReview),
+  };
+  const verification = {
+    status: failures.length === 0 ? "ok" : "failed",
+    out: outDir,
+    style_report: outputRelativePath(outDir, styleReportPath),
+    reports_dir: outputRelativePath(outDir, reportsDir),
+    target_platforms: styleReport.target_platforms ?? [],
+    canvas: { width: expectedCanvas, height: expectedCanvas },
+    preview_svg: previewSvgName,
+    preview_png: preview.stats,
+    app_svg: appSvgName,
+    app_png: app.stats,
+    generic_assets: { layers: styleReport.layers ?? [] },
+    apple_adapter: null,
+    generated_files_manifest_validation: generatedFilesManifestValidation,
+    visual_review: visualReview,
+    outcome,
+    reference_comparison: referenceComparison,
+    warnings,
+    failures,
+  };
+  await writeFileInside(outDir, resolve(reportsDir, "package-verification.json"), `${JSON.stringify(verification, null, 2)}\n`, "utf8");
+  if (failures.length > 0) {
+    throw new Error(`generic icon verification failed: ${failures.join("; ")}`);
+  }
+  console.log(JSON.stringify(verification, null, 2));
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const outDir = resolve(args.out);
@@ -1316,6 +1746,23 @@ async function main() {
 
   const { styleReport, styleReportPath } = await readStyleReport(outDir);
   const reportsDir = dirname(styleReportPath);
+  const generatedFilesManifestValidation = validateGeneratedFilesManifest(outDir, reportsDir, styleReport);
+  failures.push(
+    ...generatedFilesManifestValidation.problems.map((problem) => `generated files manifest: ${problem}`),
+  );
+  if (!styleReport.apple_adapter && !styleReport.icon_composer_bundle) {
+    await verifyGenericIcon({
+      args,
+      outDir,
+      reportsDir,
+      styleReport,
+      styleReportPath,
+      failures,
+      warnings,
+      generatedFilesManifestValidation,
+    });
+    return;
+  }
   const iconBundle = styleReport.icon_composer_bundle;
   if (!iconBundle || typeof iconBundle !== "string") {
     failures.push("style-report.json is missing icon_composer_bundle");
@@ -1546,16 +1993,16 @@ async function main() {
     }
   }
 
-  if ((styleReport.layers?.length ?? 0) < 2 || (styleReport.layers?.length ?? 0) > 5) {
-    warnings.push("recommended package shape is 2-5 semantic layers; inspect editability and small-size readability");
+  if ((styleReport.layers?.length ?? 0) < 2 || (styleReport.layers?.length ?? 0) > 8) {
+    warnings.push("recommended package shape is 2-5 semantic layers, or at most 8 for an explicit bounded pane/sticker style");
   }
 
   const acceptance = styleReport.acceptance ?? null;
   const sourceAnalysis = styleReport.source_analysis ?? null;
   const sourceAnalysisValidation = validateSourceAnalysisContract(sourceAnalysis, styleReport.icon_composer_layer_decisions ?? []);
-  let visualReview = await readOptionalJson(resolve(reportsDir, "visual-review.json"));
+  let visualReview = await readOptionalJson(inside(outDir, resolve(reportsDir, "visual-review.json")));
   if (!visualReview && reportsDir !== outDir) {
-    visualReview = await readOptionalJson(resolve(outDir, "visual-review.json"));
+    visualReview = await readOptionalJson(inside(outDir, "visual-review.json"));
   }
   const referenceComparison =
     args.reference && iconPng
@@ -1563,14 +2010,17 @@ async function main() {
           enforceMeanDelta: !isAcceptedApproximation(semanticReview),
         })
       : null;
+  const appleExportsValidation = await validateAppleExports(outDir, styleReport, failures);
   const outcome = routeAssessment({
     semanticReview,
     sourceAnalysisValidation,
     referenceComparison,
     assetFormat: styleReport.icon_composer_asset_format,
     warnings,
+    failures,
     acceptance,
     visualReview,
+    deliverableType: styleReport.deliverable_type ?? "icon-composer-package",
   });
 
   const verification = {
@@ -1578,11 +2028,15 @@ async function main() {
     out: outDir,
     style_report: outputRelativePath(outDir, styleReportPath),
     reports_dir: outputRelativePath(outDir, reportsDir),
+    target_platforms: styleReport.target_platforms,
+    deliverable_type: styleReport.deliverable_type,
     preview_svg: previewSvgName,
     preview_png: iconPngStats,
     app_svg: appSvgName,
     app_png: appPngStats,
     icon_composer_bundle: iconBundle,
+    apple_adapter: styleReport.apple_adapter ?? { bundle: iconBundle, exports: styleReport.apple_exports },
+    generated_files_manifest_validation: generatedFilesManifestValidation,
     checked_assets: styleReport.icon_composer_assets ?? [],
     icon_composer_layer_decisions: styleReport.icon_composer_layer_decisions ?? [],
     svg_material_warnings: svgMaterialWarnings,
@@ -1592,12 +2046,13 @@ async function main() {
     source_analysis_validation: sourceAnalysisValidation,
     acceptance,
     visual_review: visualReview,
+    apple_exports_validation: appleExportsValidation,
     outcome,
     reference_comparison: referenceComparison,
     warnings,
     failures,
   };
-  await writeFile(resolve(reportsDir, "package-verification.json"), `${JSON.stringify(verification, null, 2)}\n`, "utf8");
+  await writeFileInside(outDir, resolve(reportsDir, "package-verification.json"), `${JSON.stringify(verification, null, 2)}\n`, "utf8");
 
   if (failures.length > 0) {
     throw new Error(`package verification failed: ${failures.join("; ")}`);

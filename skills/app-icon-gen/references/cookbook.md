@@ -101,7 +101,7 @@ Use when the supplied image looks like final platform output with glass, bevel, 
 - Use preview-only appearance layers only for loose rendered concepts or presentation mocks where the user asks to see a local rendered approximation; set `composer.include: false`.
 - A mean delta in the review range can be acceptable only with explicit semantic acceptance; do not bake material into imported SVGs to cross a numeric target.
 
-Failure trigger: a clean Icon Composer-exported reference causes the agent to add preview-only border/rim/glow layers. Remove those layers and record the material as a deferred platform effect. `svg_material_warnings` means the imported SVG is acting like a rendered screenshot; remove the material or record a reviewed exception.
+Failure trigger: a clean Icon Composer-exported reference causes the agent to add preview-only border/rim/glow layers. Remove those layers and record the material as a deferred platform effect. `svg_material_warnings` means the imported SVG is acting like a rendered screenshot; remove the material before completion.
 
 ### Overlapping Plates
 

@@ -30,7 +30,7 @@ The design must name each layer's role, order, target format, shape model, fill,
 A generated reference should visualize the design direction, not obey the whole conversion checklist. For the first pass, do not paste the full JSON wrapper into the image generator. Use a concise visual prompt:
 
 ```text
-Apple app icon for {app_name}, {category or job-to-be-done}.
+App icon for {app_name}, {category or job-to-be-done}.
 Seed: {fresh random integer}.
 Style: {one style direction in plain language}.
 Subject: {one app-specific mark/object/composition}.

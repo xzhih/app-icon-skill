@@ -1,0 +1,13 @@
+{
+  "name": "app-icon-skill",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "deps": "npm --prefix skills/app-icon-gen/scripts ci && npm --prefix skills/app-icon-template-creator/scripts ci",
+    "test": "node --test tests/app-icon-gen/*.test.mjs tests/app-icon-template-creator/*.test.mjs",
+    "check": "npm test"
+  }
+}

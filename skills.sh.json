@@ -4,7 +4,7 @@
   "groupings": [
     {
       "title": "App Icons",
-      "description": "Skills for creating, repairing, packaging, and verifying app icons from briefs, references, brand assets, SVGs, logos, and generated concepts.",
+      "description": "Skills for creating, repairing, packaging, and verifying reusable cross-platform app icon source assets from briefs, references, brand assets, and generated concepts, with optional Apple Icon Composer output.",
       "skills": [
         "app-icon-gen",
         "app-icon-template-creator"
