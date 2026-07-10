@@ -1,6 +1,7 @@
 ---
 name: app-icon-gen
 description: Use when creating, repairing, converting, packaging, or verifying app icons for any platform from briefs, references, brand marks, SVG/logo/text assets, generated concepts, or existing icons; use the optional Apple adapter when Icon Composer output is requested.
+disable-model-invocation: true
 ---
 
 # App Icon Gen
