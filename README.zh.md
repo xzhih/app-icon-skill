@@ -4,9 +4,7 @@
 
 [English](README.md) | **简体中文**
 
-一个用于设计、生成、打包、修复和验证全平台 App Icon 的 Codex skill 集合，支持需求说明、品牌素材、参考图、SVG、已有 icon 和生成概念图。
-
-这个仓库目前包含 `app-icon-gen`，它是一套以验证为核心的流程，可以把 icon 想法或源素材转成可复用的 app icon package；也包含 `app-icon-template-creator`，用于把参考 icon 沉淀成可复用的 `app-icon-gen` 风格模板。
+制作或修复单个图标包用 [app-icon-gen](skills/app-icon-gen/SKILL.md)。从参考图中提炼可供不同应用复用的风格模板用 [app-icon-template-creator](skills/app-icon-template-creator/SKILL.md)。
 
 ## 包含的 Skills
 
@@ -22,7 +20,7 @@
 
 ### app-icon-template-creator
 
-根据用户提供的参考 icon 创建可复用的 `app-icon-gen` 风格模板。它会先分析参考图的设计语言，再用当前可用的栅格图片生成 skill 复刻风格，之后用多个不同 app 概念测试模板是否稳定，最后输出带转换规则的候选语义 prompt 模板。
+根据用户提供的参考 icon 创建可复用的 `app-icon-gen` 风格模板。它会先分析参考图的设计语言，再用可用的图片生成工具复刻风格，之后用多个不同 app 概念测试模板是否稳定，最后输出带转换规则的候选语义 prompt 模板。
 
 ## 安装
 
@@ -31,11 +29,11 @@ npx skills@latest add xzhih/app-icon-skill --skill app-icon-gen
 npx skills@latest add xzhih/app-icon-skill --skill app-icon-template-creator
 ```
 
-`app-icon-template-creator` 同时依赖 `app-icon-gen` 和可用的栅格图片生成 skill。创建模板时请安装仓库中的两个 skills。
+脚本需要 Node.js 22 及以上版本和 npm。创建模板时需要安装两个技能并提供图片生成工具。模板验收至少要用三种不同的应用概念测试，其中一个要通过 Apple 图标包验证。
 
 ## 快速开始
 
-把需求说明、源文件或已有 package 交给 Codex，并指定使用这个 skill：
+向助手提供需求、源文件或现有图标包。示例用 `$名称`，其他工具可以让模型直接读相应的 `SKILL.md`，保留配套脚本和参考资料。
 
 ```text
 使用 $app-icon-gen 为一个名为 Ledgerly 的记账 app 创建 app icon package。风格要冷静、可信，使用简单的几何标记。
@@ -68,7 +66,7 @@ npx skills@latest add xzhih/app-icon-skill --skill app-icon-template-creator
 - 生成概念图或选中的候选图
 - 已有 `.icon` 包或 app icon 文件夹
 
-`app-icon-gen` 会先为用户指定的平台生成通用分层 SVG/PNG icon 源产物。iOS、iPadOS、macOS 和 watchOS 可按需启用 Apple Icon Composer 适配器。Android、Windows、Web、tvOS 或 visionOS 的原生包必须在已有专用适配器时才可宣称交付。
+只需通用源文件时使用 `deliverable_type: "source-package"`，包括目标平台为 Apple 的情况。需要分层 `.icon` 包时指定 Icon Composer 输出。iOS、iPadOS、macOS 和 watchOS 的渲染图还需要本机 `ictool` 和目标平台。Android、Windows、Web、tvOS 和 visionOS 标签标明分层 SVG/PNG 素材的用途。原生包需要相应平台的适配器。
 
 ## 产出内容
 

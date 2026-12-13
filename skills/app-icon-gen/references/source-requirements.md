@@ -29,7 +29,7 @@ Then choose the lightest route that can produce a real package:
 - `direct-authored-package`: no source artwork exists or image generation is unavailable; author a clean semantic icon directly from app context.
 - `icon-composer-refinement`: user supplied `.icon` output, Icon Composer screenshots, or Composer-specific problems; inspect bundle/layers/fill first, then repair the spec/package.
 
-Before authoring, state any known delivery boundary in the spec. `target_platforms` is optional metadata and accepts any non-empty platform labels. Generate generic source assets first. Add `deliverable_type: "icon-composer-package"` or an Apple target only when the user requests the Apple adapter; do not silently present its `.icon` output as an Android, Windows, Web, tvOS, or visionOS native package. Ask before a dedicated platform adapter is needed.
+`target_platforms` is optional. When supplied, keep the user’s non-empty platform labels. For source files alone set `deliverable_type: "source-package"` even when the app targets Apple devices. Follow the [delivery rules](../SKILL.md#choose-the-route) for requested packages and renders.
 
 Do not ask a setup questionnaire just because the user says "generate app icon". Ask only when the app identity, brand direction, or concept selection cannot be inferred safely.
 

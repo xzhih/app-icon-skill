@@ -4,9 +4,7 @@
 
 **English** | [简体中文](README.zh.md)
 
-A Codex skill collection for designing, generating, packaging, repairing, and verifying app icons for any platform from briefs, brand assets, references, SVGs, existing icons, and generated concepts.
-
-This repository currently ships `app-icon-gen`, a verification-first workflow for turning icon ideas or source assets into reusable app icon packages, and `app-icon-template-creator`, a workflow for turning reference icons into reusable `app-icon-gen` style templates.
+Use [app-icon-gen](skills/app-icon-gen/SKILL.md) for an icon package or [app-icon-template-creator](skills/app-icon-template-creator/SKILL.md) for a style you can reuse across apps.
 
 ## Included Skills
 
@@ -22,7 +20,7 @@ Create, repair, package, and verify app icons from:
 
 ### app-icon-template-creator
 
-Create reusable `app-icon-gen` style templates from reference app icons. It analyzes the source design language, reconstructs the style with an available raster image-generation skill, tests whether the style transfers to different app concepts, and writes a candidate semantic prompt template with conversion rules.
+Create reusable `app-icon-gen` style templates from reference app icons. It analyzes the source design language, reconstructs the style with a raster image generator, tests whether the style transfers to different app concepts, and writes a candidate semantic prompt template with conversion rules.
 
 ## Install
 
@@ -31,11 +29,11 @@ npx skills@latest add xzhih/app-icon-skill --skill app-icon-gen
 npx skills@latest add xzhih/app-icon-skill --skill app-icon-template-creator
 ```
 
-`app-icon-template-creator` also requires `app-icon-gen` and an available raster image-generation skill. Install both repository skills when creating templates.
+The scripts require Node.js 22+ and npm. For templates, install both skills and use a raster image generator. Test at least three different app concepts and verify an Apple package for at least one of them.
 
 ## Quick Start
 
-Ask Codex to use the skill with a brief, a source file, or an existing package:
+Supply a brief, source file or existing package. The examples use `$name`. On hosts without that syntax, point the assistant to the corresponding `SKILL.md` and keep its scripts and references available.
 
 ```text
 Use $app-icon-gen to create an app icon package for a finance app named Ledgerly. Use a calm, trustworthy visual style with a simple geometric mark.
@@ -68,7 +66,7 @@ You can provide as much or as little as you have:
 - Generated concepts or selected candidate images
 - Existing `.icon` bundles or app icon folders
 
-`app-icon-gen` always produces generic layered SVG/PNG icon source assets for the requested platforms. Apple Icon Composer is an optional adapter for iOS, iPadOS, macOS, and watchOS. Ask the user before claiming a native Android, Windows, Web, tvOS, or visionOS package unless a dedicated adapter is available.
+For source files alone, use `deliverable_type: "source-package"`, including for Apple apps. For a layered Apple bundle, request Icon Composer output. Rendered PNGs for iOS, iPadOS, macOS and watchOS also need the local `ictool` and the target platforms. Android, Windows, Web, tvOS and visionOS labels describe the intended use of the layered SVG/PNG assets. Native packages need a dedicated adapter.
 
 ## Outputs
 

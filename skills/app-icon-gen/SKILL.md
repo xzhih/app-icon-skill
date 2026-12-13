@@ -1,134 +1,52 @@
 ---
 name: app-icon-gen
-description: Use when creating, repairing, converting, packaging, or verifying app icons for any platform from briefs, references, brand marks, SVG/logo/text assets, generated concepts, or existing icons; use the optional Apple adapter when Icon Composer output is requested.
+description: Create, convert, repair or verify layered app icons from a brief, brand mark, SVG logo, reference, generated concept or existing package. Supports generic SVG/PNG and optional Apple Icon Composer output.
 disable-model-invocation: true
 ---
 
 # App Icon Gen
 
-Create reusable cross-platform icon source assets from a JSON spec. The normal route is semantic layered authoring: a small set of meaningful SVG/base-shape layers or deliberately clean PNG fallback layers, rounded preview assets, unrounded app/source assets, and verification evidence. Apple Icon Composer packaging is an optional adapter, not the default contract.
+Deliver reusable layers, rounded previews, unrounded source artwork and verification evidence. Honor the requested scope. For verification alone, inspect the existing package and report findings without regenerating it. Run the verifier on a working copy if reports must stay untouched.
 
-This skill may export rendered PNGs with Icon Composer's bundled `ictool` when it is locally available on macOS. It does not prove app integration or final platform rendering beyond those exported PNG files.
+## Choose the route
 
-## Hard Contract
+Inspect supplied files, attachments, app metadata and relevant project assets before asking for more. Ask only about decisions that change identity, style or delivery. Read the references for the chosen route.
 
-For every new or repaired icon, use one generation root: the user-facing delivery directory.
+- **Existing art or package.** Check [source requirements](references/source-requirements.md) for ownership, identity, background and separable components. Inspect an existing bundle's assets and fill before repair.
+- **Brief without artwork.** Write the [`semantic_icon_design`](references/semantic-icon-design.md) with one SVG-convertible [style direction](references/style-directions.md). Use it for [concept prompts](references/concept-prompts.md) or direct semantic authoring. For examples use only the [matching template](examples/semantic-image-prompts/README.md).
+- **Spec.** Follow [semantic authoring](references/semantic-authoring.md) for layer order, text, `semantic_review`, `source_analysis` and PNG fallback evidence. For ambiguous routes consult the [cookbook](references/cookbook.md) or [worked examples](references/golden-examples.md).
+- **Apple.** Use [Icon Composer](references/icon-composer.md) for requested bundles or renders. Keep simple backgrounds in `icon.json.fill`. Exclude preview masks, bevels, glow and simulated Liquid Glass lighting from `.icon/Assets`.
 
-- `target_platforms` is optional metadata. Accept the user's platform labels without inferring, expanding, or rejecting non-Apple platforms.
-- Always deliver reusable SVG/PNG source assets first. After reviewing them, ask whether the user wants a native platform export; do not claim a native Android, Windows, Web, tvOS, or visionOS package without its dedicated adapter.
-- Request Apple packaging with an Apple target (`iOS`, `iPadOS`, `macOS`, or `watchOS`) or an Apple `deliverable_type`. Only then create a `.icon` bundle and optional `apple/` renders.
-- When `watchOS` is requested through the Apple adapter, review the circular crop and 1088px Default render separately.
-- Write the current spec at `<delivery>/tmp/work/spec.json` before generation.
-- When a user source image/vector or selected generated concept exists, keep exactly one visible source evidence file at `<delivery>/<delivery-name>.origin.png` or `<delivery>/<delivery-name>.origin.svg`; put unselected candidates under `<delivery>/tmp/work/`.
-- Put every intermediate artifact under `<delivery>/tmp/work/` as it is created: masks, threshold tests, extracted foregrounds, traced candidates, comparison images, notes, and repair scratch.
-- Generate with `author-icon --spec <delivery>/tmp/work/spec.json --out <delivery>`.
-- Reruns may overwrite generated root files, `layers/`, `.icon/`, `apple/`, and `tmp/reports/`; they must preserve existing `tmp/work/` except for replacing `tmp/work/spec.json` with the current spec, and preserve `.origin.png`/`.origin.svg` unless the selected source changes.
-- Do not generate a full package in another directory and reorganize or copy it into the delivery directory.
-- Do not patch generated `layers/`, `.icon/Assets`, or `icon.json`; update the spec and regenerate.
+Keep the user's platform labels in `target_platforms` when supplied. For source files alone set `deliverable_type` to `source-package`, even for Apple targets. Otherwise an Apple target (`iOS`, `iPadOS`, `macOS`, `watchOS`), `icon-composer-package` or `rendered-review-assets` activates the Apple adapter. Set the requested Apple targets for renders. For Android, Windows, Web, tvOS and visionOS, report generic SVG/PNG assets unless a dedicated adapter produced a native package. Proceed with requested exports and report actual outputs.
 
-Normal delivery layout:
+## Generate in one delivery directory
 
-```text
-<delivery>/
-  <delivery-name>.preview.svg
-  <delivery-name>.preview.png
-  <delivery-name>.svg
-  <delivery-name>.png
-  <delivery-name>.origin.png or <delivery-name>.origin.svg  # when source evidence exists
-  <Name>.icon/                        # optional Apple adapter
-  apple/                              # optional Apple renders
-    iOS/{Default,Dark,TintedLight,TintedDark,ClearLight,ClearDark}.png
-    macOS/{Default,Dark,TintedLight,TintedDark,ClearLight,ClearDark}.png
-    watchOS/Default.png
-  layers/
-  tmp/
-    reports/
-    work/
-      spec.json
-```
+- Write the current spec at `<delivery>/tmp/work/spec.json` with layers ordered bottom to top. Keep candidates, masks, comparisons and repairs under `tmp/work/`.
+- Preserve the selected source or concept as one root `<delivery-name>.origin.png` or `.origin.svg` when applicable. Keep it out of the bundle. Replace it only when the selected source changes.
+- Use Node.js 22+ from the directory containing this skill's `SKILL.md`. Install locked dependencies with `npm --prefix scripts ci` when needed. Use absolute paths for inputs and outputs.
 
-The visible delivery root must stay limited to `.svg`, `.png`, `.preview.svg`, `.preview.png`, `.origin.png`, `.origin.svg`, `.icon`, `apple/`, `layers/`, and `tmp/`.
-
-## Workflow
-
-1. Inspect supplied sources before asking questions: attachments, paths, app metadata, existing assets, screenshots, SVG/logo files, `.icon` bundles, and project-local source vectors.
-2. Choose one route: source conversion, generated concept, direct semantic authoring, or existing package refinement. Record target platforms only when they are known.
-3. Read only the route-specific references below.
-4. Write or update `<delivery>/tmp/work/spec.json`; keep layers in bottom-to-top visual order. If source evidence exists, copy the selected source or concept to `<delivery>/<delivery-name>.origin.png` or `<delivery>/<delivery-name>.origin.svg`.
-5. Generate directly into the delivery directory. The generic SVG/PNG assets are always written. When the Apple adapter is requested and Icon Composer.app's `ictool` is available, it additionally writes Apple renders under `apple/`.
-6. Run `verify`; add `--reference` when a reference image exists. Normalize the reference first only when its canvas/size/mask differs from the preview canvas.
-7. Inspect generated preview/app assets at full size and 64px plus the applicable verification evidence. If an Apple adapter exists, also inspect `.icon/Assets`, `icon.json`, and any requested Apple renders. Record `visual-review.json` when a human decision is needed; do not treat missing optional platform exports as a generic failure.
-8. If verification or inspection fails, repair the spec, regenerate, and verify again.
-
-Run commands from the skill directory, or use an absolute `--prefix` to `scripts/`. Node package metadata lives in `scripts/package.json`; do not run `npm install` at the skill root.
-
-```bash
-npm --prefix scripts ci
-
+```sh
 delivery="/absolute/path/to/my-icon"
-mkdir -p "$delivery/tmp/work"
-
-npm --prefix scripts run author-icon -- \
-  --spec "$delivery/tmp/work/spec.json" \
-  --out "$delivery"
-
+# Prepare tmp/work/spec.json and any selected origin first.
+npm --prefix scripts run author-icon -- --spec "$delivery/tmp/work/spec.json" --out "$delivery"
 npm --prefix scripts run verify -- --out "$delivery"
 ```
 
-With a reference:
+For reference work, add `--reference "/absolute/path/to/reference.png"` to the verification command. Normalize only when canvas, size or mask differs from the preview.
 
-```bash
-npm --prefix scripts run verify -- \
-  --out "$delivery" \
-  --reference "/absolute/path/to/reference.png"
-```
+Repair `spec.json` and regenerate in place. Never patch generated layers, `icon.json` or bundle assets directly. The authoring script refreshes only files it owns through the validated `generated_files` manifest. Preserve work files, origin and unrelated content. If ownership validation fails, resolve the mismatch or choose a clean task directory. Never clear the user's folder to force a rerun.
 
-Use absolute paths for script inputs and outputs.
+## Verify and repair
 
-`author-icon` refuses to replace a non-empty directory it does not own. It refreshes only leaf files in the previous style report's validated `generated_files` ownership manifest, fails closed when that manifest disagrees with the safe report-derived file set, removes generated directories only after they become empty, and preserves other files even when they sit inside `layers/`, `.icon/`, or `apple/`. Clean an unowned directory outside this workflow only after inspecting it yourself.
+Follow [verification](references/verification.md) for applicable gates. Inspect `<delivery-name>.preview.{svg,png}` (rounded), `<delivery-name>.{svg,png}` (unrounded) and `layers/` at full size and 64 px. Check `style-report.json` and `package-verification.json` under `tmp/reports/`.
 
-## Verification Evidence Ladder
+- For reference matching, inspect `reference-side-by-side.png` for likeness, `reference-overlay.png` for geometry and `reference-diff.png` for color and material. Check `mean_absolute_rgb_delta`, `visual_delta_gate` and `local_sample_gate` under `reference_comparison`. Use `local_samples` and `diagnostics.tile_heatmap` to locate errors. If `frame_or_rounded_mask_residual_dominated` appears, check mask alignment and the interior diff before changing the mark. Document any accepted semantic tradeoff.
+- Repair geometry and scale before palette and material. Use [`shape-facts`](references/optimization-methods.md) to compare bounding boxes and centroids when ambiguous, and `geometry-audit` for repaired SVG primitives. Use PNG fallback only after diagnosing the failed SVG route, including component-level tracing for clean separable shapes. Inspect isolated PNGs for residue, edges and clean alpha. See [failure modes](references/failure-modes.md) for persistent issues.
+- For Apple output inspect `.icon/Assets`, `icon.json` fill and layer order, and every generated `apple/<platform>/<rendition>.png`. Check the circular crop and 1088 px Default separately for watchOS. Apple renders need Icon Composer’s `ictool` on macOS. Report missing renders separately from the bundle.
+- Record the actual decision, reviewer, evidence and notes in `tmp/reports/visual-review.json` and rerun verification with the same reference if applicable. Only low-risk originals can be self-approved. Identity-sensitive art, accepted approximations and PNG fallback require human or independent acceptance.
 
-Do not repair or switch routes from side-by-side and mean delta alone. Choose evidence by failure type and use it before changing the spec:
+## Delivery
 
-- Whole-icon likeness: inspect `reference-side-by-side.png` first for overall style, scale, mass, and obvious drift.
-- Geometry, placement, proportion, and layer alignment: inspect `reference-overlay.png` before deciding a foreground is shifted, too small/large, or the wrong shape.
-- Color, background, glow, shadow, antialiasing, and material drift: inspect `reference-diff.png` and the verifier diagnostics before changing fills or adding/removing material.
-- Rounded app-mask/frame drift: treat `frame_or_rounded_mask_residual_dominated` as frame normalization evidence rather than foreground shape failure; inspect the interior diff before repairing the mark.
-- Severe local mismatch: read `local_sample_gate`, `local_samples`, and `tile_heatmap`; translate hotspots into a concrete repair hypothesis instead of treating them as another score.
-- Smooth symbolic marks, mascots, loops, ribbons, and brand-like contours: use overlay/diff plus bbox/centroid or `shape-facts` when the visual error is ambiguous.
-- Simple SVG primitives: run `geometry-audit` on the affected layer after repair; a numeric pass does not excuse wobbly curves, bad tangents, or path noise.
-- PNG fallback: inspect the isolated PNG asset and `png_layer_hygiene`; reference mean success is not enough.
+Require the requested files, `status: "ok"`, `outcome.review_required: false`, applicable visual acceptance and empty `warnings`. When present, `svg_material_warnings` must be empty and every `png_layer_hygiene` entry must pass. Generic output uses `generic_assets_ready`. Apple routes have their own review states. Report pending checks or missing exports explicitly.
 
-Repair order for reference-driven work: geometry/placement first, then scale/proportion, then color/background, then renderer/material differences. Only choose PNG fallback after the relevant SVG route has failed with evidence from overlay/diff/local diagnostics or isolated asset inspection; for clean separable silhouettes, the relevant SVG route includes component-level traced SVG before PNG fallback.
-
-## Reference Routing
-
-- `references/source-requirements.md`: provenance, identity risk, source classification, background route, and PNG fallback risk.
-- `references/concept-prompts.md`: no source artwork exists and image generation or direct concept authoring is needed.
-- `references/semantic-icon-design.md`: JSON design contract shared by no-reference image generation and direct semantic authoring.
-- `references/style-directions.md`: SVG-convertible style directions for `semantic_icon_design`.
-- `references/semantic-authoring.md`: JSON spec structure, `semantic_review`, `source_analysis`, layer order, text, and PNG fallback decisions.
-- `references/cookbook.md`: route is ambiguous or the icon matches a known family such as geometric marks, letterforms, text, material references, or overlapping plates.
-- `references/icon-composer.md`: `.icon` structure, fill formats, Icon Composer material boundaries, asset formats, and `icon.json`.
-- `references/verification.md`: verifier behavior, reference comparison, visual-review sidecars, batch summaries, and review gates.
-- `references/optimization-methods.md`: geometry polish, bitmap extraction, shape diagnostics, localized repair, or foreground cleanup.
-- `references/failure-modes.md`: dirty PNGs, wrong semantics, preview/fill drift, source-vector needs, path repair, or misleading numeric passes.
-- `references/golden-examples.md`: small known-good specs and anti-patterns.
-- `examples/semantic-image-prompts/README.md`: index of no-reference image prompt examples; read only the matching example file after choosing a style direction.
-
-## Completion Gate
-
-Complete only when all applicable checks are true:
-
-- Required root assets, `layers/`, `tmp/reports/style-report.json`, and `tmp/work/spec.json` exist. `.icon/` and `apple/` exist only when the Apple adapter was requested.
-- When a source/reference/generated concept drove the package, `<delivery-name>.origin.png` or `<delivery-name>.origin.svg` exists at the delivery root and is not imported into `.icon/Assets`.
-- Preview SVG/PNG are the rounded local visual contract; root SVG/PNG are the unrounded app/source canvas.
-- An Apple adapter, when requested, contains clean `.icon/Assets` rather than a single flattened app icon unless the accepted route is a documented PNG fallback.
-- `svg_material_warnings` and package `warnings` are empty. Every `png_layer_hygiene` entry passes the edge/residue checks; the array may be non-empty for legitimate clean PNG assets.
-- For reference matching, side-by-side, overlay, and diff were generated and inspected; overlay/diff/local diagnostics were used to justify any repair or route change; mean delta, `visual_delta_gate`, and `local_sample_gate` either pass the route target or the accepted semantic tradeoff is recorded.
-- No simple background is duplicated into `.icon/Assets`; no preview-only rim, glow, bevel, shadow, highlight, border, or mask artifact is imported as source material.
-
-Do not widen completion into Icon Composer import, app integration, publication, or platform-specific final rendering unless the user explicitly asks for that.
-
-Final response must include the delivery path, generic source assets, target-platform metadata when supplied, optional adapter outputs, source evidence when applicable, and the preview/assets actually inspected. Ask before claiming or attempting a native export not supported by an installed adapter.
+Give the delivery path, source assets, supplied platforms, selected origin, optional adapter outputs and what was inspected. Import, integrate or publish only when explicitly requested.

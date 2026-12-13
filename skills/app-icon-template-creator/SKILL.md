@@ -1,66 +1,33 @@
 ---
 name: app-icon-template-creator
-description: Use when one or more Apple app icon references, generated concepts, screenshots, SVGs, or icon packages need to become a reusable app-icon-gen style template.
+description: Extract a reusable app-icon-gen style template from Apple icon references, screenshots, SVGs, concepts or .icon bundles and test it across apps.
 ---
 
 # App Icon Template Creator
 
-Create a reusable `app-icon-gen` style template from reference icon artwork. The goal is not to copy a source icon. The goal is to extract a transferable design language that can generate different app icons with a consistent style and then package cleanly through `app-icon-gen`.
+Extract a transferable design language. Keep the style grammar fixed and each app’s subject replaceable. Preserve a proprietary mark, mascot or exact arrangement only for an explicitly requested private template owned by the user.
 
-**REQUIRED SUB-SKILLS:** Use `app-icon-gen` and an available raster image-generation skill such as `imagegen` or `codex-image-gen`. If either capability is unavailable before the workflow can run, report `dependency_blocked`; do not call the template complete. Use `needs_package_verification` only when those capabilities are available but the selected migration candidate has not yet passed the package flow.
+## Inputs and working files
 
-## Hard Contract
+Inspect the supplied assets first. Use any raster generator that can work with the references, plus [app-icon-gen](../app-icon-gen/SKILL.md) for package verification. Resolve separately installed skills by name. Respect hosts that require the user to invoke the packaging skill explicitly. Template lint needs Node.js 22+.
 
-- Inspect supplied references before asking questions: image files, SVGs, existing `.icon` bundles, generated concepts, screenshots, or project assets.
-- Use one working root for each template creation run: `<delivery>/tmp/work/`.
-- Preserve the selected source reference as `<delivery>/<template-name>.origin.png` or `<delivery>/<template-name>.origin.svg`.
-- Record the current analysis in `<delivery>/tmp/work/reference-analysis.md`.
-- Record each reconstruction prompt in `<delivery>/tmp/work/reconstruction-prompt-<n>.txt`.
-- Save reconstruction outputs under `<delivery>/tmp/work/reconstruction-<n>.png`.
-- Record each migration-test prompt in `<delivery>/tmp/work/migration-<n>-prompt.txt`.
-- Save migration-test outputs under `<delivery>/tmp/work/migration-<n>.png`.
-- Record reconstruction and migration decisions in `<delivery>/tmp/work/reconstruction-review.md` and `<delivery>/tmp/work/migration-review.md`.
-- Write the final candidate template to `<delivery>/<template-name>.md`.
-- Keep the final candidate template compatible with `app-icon-gen/examples/semantic-image-prompts/`: do not embed reconstruction or migration evidence sections in the final template.
-- Do not call the template complete until reconstruction, migration, and package-readiness gates have all been checked.
-- Do not create a template that preserves a proprietary logo, exact mascot identity, unique brand mark, or exact source arrangement unless the user explicitly owns it and asks for a private template.
+Choose a lowercase hyphenated slug. Keep the selected source at `<delivery>/<slug>.origin.png` or `.origin.svg`. Save all analysis, prompts, trials and reviews under `<delivery>/tmp/work/`. Resolve the following paths relative to that working directory.
 
-## Workflow
+## Establish and test the style
 
-1. Choose a delivery folder and template slug. Use a short lowercase hyphenated slug such as `black-stage-pane-cluster`.
-2. Read `references/reference-analysis-protocol.md` and analyze the source icon through that lens.
-3. Read `references/reconstruction-gates.md`, then write a reconstruction prompt that should reproduce the source style without naming a reusable template yet.
-4. Use the available raster image-generation skill to generate one or more reconstruction images from the prompt. When a source image is supplied, pass it as a style/reference image and label its role in the prompt.
-5. Compare source and reconstruction with visual inspection and, when useful, `app-icon-gen` reference comparison reports. Repair the analysis and prompt until the reconstruction is style-equivalent or the limitation is documented in `tmp/work/reconstruction-review.md`.
-6. Before extracting the template, show the reconstruction candidates to the user when the user is actively reviewing the run. Continue with the selected/accepted reconstruction; if no live review is available, record the agent's acceptance basis in `tmp/work/reconstruction-review.md`.
-7. Read `references/template-extraction.md` and extract the reusable style grammar from the successful reconstruction: fixed style constraints, variant axes, app-specific subject slots, conversion flow, and drift guards.
-8. Read `references/migration-tests.md`, then generate at least three migration tests for different app contexts. Use contexts that change the app metaphor while keeping the style family.
-9. Show migration outputs to the user when the user is actively reviewing the run. Continue with selected/accepted candidates; if no live review is available, record the agent's acceptance basis in `tmp/work/migration-review.md`.
-10. Judge whether the migration outputs still feel like the same template. If they diverge, repair the template constraints before continuing.
-11. Read `references/template-output-format.md`, then write the final candidate template Markdown file.
-12. Run `npm --prefix <skill-dir>/scripts ci`, then `npm --prefix <skill-dir>/scripts run template-lint -- <candidate-template.md>`, resolving `<skill-dir>` to this skill's installed directory.
-13. For at least one user-selected or accepted migration output, run the `app-icon-gen` package flow and verification. Use the candidate template's conversion flow as the route. If the package cannot become a complete candidate, revise the template.
+1. Use the [analysis protocol](references/reference-analysis-protocol.md) to write `reference-analysis.md`. Identify style invariants, allowed variations and drift risks.
+2. Apply the [reconstruction gates](references/reconstruction-gates.md). Save `reconstruction-prompt-<n>.txt` and `reconstruction-<n>.png`. Generate with the source labeled as a style reference. Compare the result with the source and record the acceptance basis or limitation in `reconstruction-review.md`. Stop after three failed reconstructions. Extract only from a style-equivalent result.
+3. Follow [template extraction](references/template-extraction.md). Put fixed constraints, drift guards and app-specific slots in `Style Family Template`. Define `Variant Axes` and the `Template Conversion Flow`.
+4. Run [migration tests](references/migration-tests.md) on at least three distinct app concepts. Save `migration-<n>-prompt.txt`, `migration-<n>.png` and `migration-review.md`. Check that the style transfers, the subjects change and the shapes remain legible and separable. Revise failing rules and retest affected concepts.
+5. Write `<delivery>/<slug>.md` in the [required format](references/template-output-format.md), compatible with `app-icon-gen/examples/semantic-image-prompts/`. Keep trial evidence out of the template. From the template skill directory install dependencies with `npm --prefix scripts ci` when needed, then run `npm --prefix scripts run template-lint -- "$template"` with `template` set to the absolute file path.
+6. Package at least one accepted migration using the template's conversion steps and the `app-icon-gen` Apple adapter in its own directory under `tmp/work/`. Inspect the package, record the applicable visual decision and verify it. Correct conversion problems in the template and recheck.
 
-## Reference Routing
+When the user is reviewing candidates live, show reconstructions and migrations at their selection points. Otherwise record the reason for each selection in the corresponding review. Package approval follows the separate review rules in `app-icon-gen`.
 
-- `references/reference-analysis-protocol.md`: always read first; defines the image-analysis lens.
-- `references/reconstruction-gates.md`: read before using the available raster image-generation skill to reproduce the source style.
-- `references/template-extraction.md`: read after a reconstruction is accepted.
-- `references/migration-tests.md`: read before testing the draft template across multiple app concepts.
-- `references/template-output-format.md`: read before writing or linting the final template.
+## Report the outcome
 
-## Completion Gate
+- Missing a required generation or packaging capability at the outset gives `dependency_blocked`. Identify the missing capability and preserve usable analysis.
+- If the capabilities are available but the selected migration still needs package verification or acceptance, report `needs_package_verification` and the next check.
+- A finished template needs an accepted reconstruction, at least three successful transfers, passing lint and one Apple migration with `status: "ok"`, `outcome.route_status: "complete_candidate"` and `outcome.review_required: false`. Generic source files alone cannot satisfy this check.
 
-Complete only when all applicable checks are true:
-
-- A source evidence file exists at the delivery root.
-- `tmp/work/reference-analysis.md` exists and names the style invariants and drift risks.
-- At least one reconstruction output was generated and inspected.
-- `tmp/work/reconstruction-review.md` documents the accepted reconstruction, reviewer basis, and any non-template-critical differences.
-- At least three migration outputs were generated and inspected.
-- `tmp/work/migration-review.md` documents at least three migration concepts and whether each preserved the same design language while changing app-specific subject semantics.
-- The final template contains all required sections from `template-output-format.md`.
-- `template-lint` passes.
-- At least one generated migration candidate has been packaged through `app-icon-gen` and reached `complete_candidate`. If packaging cannot run, return `needs_package_verification` instead of completing the template.
-
-Final response must include the delivery path, final template path, source evidence path, reconstruction outputs inspected, migration outputs inspected, template-lint result, package verification result, and any accepted limitations.
+Give the delivery, template and origin paths, the reconstruction and migration images inspected, lint and package results and any remaining limitations.

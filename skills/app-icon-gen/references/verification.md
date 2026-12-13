@@ -13,10 +13,9 @@ This skill checks local SVG assets, rounded preview outputs, unrounded app outpu
 
 ## Commands
 
-Run from the skill directory:
+Run from the skill directory. If dependencies are missing, run `npm --prefix scripts ci` first. Replace the example paths with the actual delivery and input paths.
 
 ```bash
-npm --prefix scripts ci
 npm --prefix scripts run prepare-bitmap-layer -- --input "${PWD}/path/to/source.jpg" --out "${PWD}/build/source-layer.png"
 npm --prefix scripts run verify -- --out "${PWD}/build/my-icon"
 ```
@@ -29,7 +28,7 @@ If the user provides a reference image, existing icon, or asks to reproduce/repl
 npm --prefix scripts run verify -- --out "${PWD}/build/my-icon" --reference "${PWD}/path/to/reference.png"
 ```
 
-If the reference is a raw square/JPEG, a screenshot crop, or any image that does not share the generated icon's 1024px canvas and app-icon mask, normalize it before strict comparison:
+For strict comparison, normalize a square PNG, JPEG or screenshot crop only if the canvas or app-icon mask differs from the preview. Match `--width` and `--radius` to the preview. This example uses a 1024 px canvas.
 
 ```bash
 npm --prefix scripts run normalize-reference -- --input "${PWD}/path/to/reference.jpg" --out "${PWD}/build/reference-1024.png"
@@ -309,7 +308,7 @@ When a path repair makes the mean delta or visual result worse, treat it as a ro
 
 ## Spec Package Verification
 
-For `author-icon`, verify:
+For `author-icon`, check the files for the requested route. Apple bundle and export checks below apply only to that adapter.
 
 ```text
 <delivery-name>.preview.svg
@@ -318,9 +317,9 @@ For `author-icon`, verify:
 <delivery-name>.png
 <delivery-name>.origin.png or <delivery-name>.origin.svg, when source evidence exists
 layers/*.svg or *.png
-<Name>.icon/Assets/*.svg or *.png
-<Name>.icon/icon.json
-apple/<platform>/<rendition>.png, when macOS Icon Composer ictool is available
+<Name>.icon/Assets/*.svg or *.png, for Apple bundles
+<Name>.icon/icon.json, for Apple bundles
+apple/<platform>/<rendition>.png, for rendered targets when ictool is available
 tmp/reports/style-report.json
 tmp/reports/package-verification.json
 tmp/README.md
@@ -331,14 +330,14 @@ tmp/work/<repair scratch and candidates>
 Each icon directory must keep preview/app outputs, source evidence, and optional rendered Apple PNG products separate from the Apple `.icon` bundle.
 In delivery layout, `author-icon` preserves existing `tmp/work/` files and `<delivery-name>.origin.png`/`<delivery-name>.origin.svg` when rerun, and overwrites only the copied `spec.json`; reports under `tmp/reports/` are regenerated verification evidence.
 
-Check:
+For all routes, check `status: "ok"`, `outcome.review_required: false`, actual visual acceptance and the requested files. Generic output reports `generic_assets_ready` with `apple_adapter: null`. Check the source layers, preview, original evidence and applicable reference gates. For Apple work also check the bundle, export status and route-specific evidence below.
 
 - `.icon` bundle name is UpperCamelCase
 - `style-report.json.preview_svg` and `preview_png` exist and are the rounded local visual contract
 - `style-report.json.app_svg` and `app_png` exist and are unrounded app/source canvas outputs
 - `generated_files_manifest_validation.status` is `valid`; `generated_files` is the normalized leaf ownership manifest, and `generated_directories` is derived from those leaves rather than trusted for recursive deletion
-- `style-report.json.apple_exports` records `"generated"` with requested profiles and exact `apple/` paths, or `"skipped"` with a reason. iOS/macOS exports are six 1024px appearance variants; watchOS is one 1088px Default export. `source-package` uses the skip reason `not-requested-for-source-package` and reports `platform_render_not_requested`; other skipped exports report `platform_review_pending` without failing the structural package.
-- `apple_exports_validation` confirms the reported platform/profile/rendition matrix, PNG readability, and dimensions. Missing, extra, corrupt, or wrong-size rendered files are package failures and report `platform_render_invalid`.
+- In `style-report.json`, `apple_exports.status` is `generated` with profiles and files, or `skipped` with a reason. Report any requested renders still pending. iOS and macOS each have six 1024 px renditions (Default, Dark, TintedLight, TintedDark, ClearLight, ClearDark). iPadOS uses the iOS profile. watchOS has one 1088 px Default.
+- `apple_exports_validation` checks the rendition matrix, PNG readability and dimensions. A skipped export with a valid reason reports `not_generated`. Missing, extra, corrupt or wrong-size files in a generated profile report `invalid` and fail verification.
 - when Apple exports are valid, inspect every exact file and record both `visual-review.json.platforms_inspected` and `visual-review.json.renders_inspected`; keep that evidence with the optional Apple adapter
 - if a user source, reference, or generated concept drove the package, exactly one selected root `.origin.png` or `.origin.svg` exists as source evidence, while unselected candidates stay under `tmp/work/`
 - app/source outputs do not contain the preview clipping mask

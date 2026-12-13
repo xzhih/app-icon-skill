@@ -20,7 +20,7 @@ mkdir -p "$delivery/tmp/work"
 npm --prefix scripts run author-icon -- --spec "$delivery/tmp/work/spec.json" --out "$delivery"
 ```
 
-Required output:
+The delivery directory contains the following files. Include `MyIcon.icon/` only for Apple packages.
 
 ```text
 my-icon.preview.svg
@@ -38,7 +38,7 @@ tmp/work/spec.json
 tmp/work/<repair scratch and candidates>
 ```
 
-Use platform metadata only when it is known. Generic runs need only a name and layers; Apple package requests can add an Apple target or delivery type:
+Generic runs need a name and layers. For an Apple package, the following fields illustrate the platform and delivery options.
 
 ```json
 {
@@ -48,7 +48,7 @@ Use platform metadata only when it is known. Generic runs need only a name and l
 }
 ```
 
-`target_platforms` accepts the user's platform labels and is optional. Every run keeps reproducible source assets; it creates an `.icon` bundle only when an Apple target (`iOS`, `iPadOS`, `macOS`, or `watchOS`) or an Apple delivery request is present. Use `icon-composer-package` only when requesting that Apple adapter. Generic source output does not imply a native package for Android, Windows, Web, tvOS, or visionOS; ask before a dedicated adapter is needed.
+The example requests an Apple bundle. For generic source assets only, set `deliverable_type: "source-package"` even when `target_platforms` includes `iOS`, `iPadOS`, `macOS` or `watchOS`. Preserve all supplied platform labels. See [route selection](../SKILL.md#choose-the-route).
 
 `*.preview.*` is the rounded review/presentation output and is the default reference-comparison target. The plain root `.svg`/`.png` pair is the unrounded source/app canvas. `*.origin.*` is the selected source/reference/generated concept evidence and must stay outside `.icon/Assets`.
 
